@@ -1,4 +1,5 @@
-import { guardContext } from '../../runtime.mjs';
+import { guardContext, json as routeJson, requirePost, route } from '../../runtime.mjs';
+import { createScreenshotLauncher } from '../../lib/desktop-screenshot.mjs';
 /**
  * Shared suite infrastructure. Host-only; no Client half.
  *
@@ -85,6 +86,12 @@ export function apply(ctx) {
   else lifecycle();
 
   if (!ctx.inject) return;
+  const capture = createScreenshotLauncher();
+  route(ctx, `${BASE}/screenshot`, async (req, res) => {
+    requirePost(req);
+    await capture();
+    routeJson(res, 200, { ok: true });
+  });
   ctx.inject(['webServer'], (webCtx) => {
     const register = (label, route) =>
       webCtx.effect(() => webCtx.webServer.register(route), `aiyoucodex-core:${label}`);

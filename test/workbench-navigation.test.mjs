@@ -101,7 +101,7 @@ test('usage and output directory live in the native right header utilities slot 
   const calls=[];
   const view=panel.AiyouConversationHeaderTools({sessionId:'current',openFeature:(...args)=>calls.push(args)});
   const buttons=view.children.flat();
-  assert.equal(buttons.length,2);buttons[1].props.onClick();
+  assert.equal(buttons.length,3);buttons[2].props.onClick();
   assert.deepEqual(calls,[['aiyou-folders','current']]);
 });
 

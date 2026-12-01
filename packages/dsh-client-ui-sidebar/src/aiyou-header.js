@@ -2,12 +2,40 @@
         function AiyouConversationHeaderTools({ sessionId, openFeature, retireRemovedTabs }) {
             react.useEffect(() => { retireRemovedTabs?.(sessionId); }, [sessionId, retireRemovedTabs]);
             return react.createElement('div', { className: 'aiyou-header-tools', 'aria-label': '对话工具' },
+                react.createElement(AiyouScreenshotButton),
                 ...AIYOU_FEATURES.filter(row => row.placement === 'header').map(feature =>
                     react.createElement('button', { key: feature.id, type: 'button', className: 'aiyou-header-tool',
                         'aria-label': feature.label, title: feature.label, disabled: !sessionId,
                         'data-aiyou-header-action': feature.id,
                         onClick: () => openFeature(feature.id, sessionId),
                     }, react.createElement(AiyouShortcutIcon, { id: feature.id }))));
+        }
+        function AiyouScreenshotButton() {
+            const [pending, setPending] = react.useState(false);
+            const [error, setError] = react.useState('');
+            async function capture() {
+                setError('');
+                setPending(true);
+                try {
+                    const response = await fetch('/aiyoucodex-dsh/screenshot', {
+                        method: 'POST', headers: { 'content-type': 'application/json' }, body: '{}',
+                    });
+                    const result = await response.json();
+                    if (!response.ok || result?.ok !== true) {
+                        setError(result?.error || '无法打开系统截图工具。');
+                    }
+                } catch {
+                    setError('无法打开系统截图工具。');
+                } finally {
+                    setPending(false);
+                }
+            }
+            return react.createElement(react.Fragment, null,
+                react.createElement('button', {
+                    type: 'button', className: 'aiyou-header-tool', disabled: pending,
+                    'aria-label': '截图', title: '截图并复制', 'data-aiyou-header-action': 'screenshot', onClick: capture,
+                }, react.createElement(AiyouShortcutIcon, { id: 'screenshot' })),
+                error && react.createElement('span', { className: 'aiyou-header-capture-message', role: 'alert' }, error));
         }
         function installAiyouHeaderTools(ctx) {
             ctx.slots.inject('conversation.session.header.utilities', () => ctx.slots.register({
