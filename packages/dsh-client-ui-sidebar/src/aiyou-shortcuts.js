@@ -18,6 +18,7 @@
     assets: '<path d="M20 10V7a2 2 0 0 0-2-2h-6l-2-2H5a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h7"/><path d="m17 12 4 2.5v5L17 22l-4-2.5v-5L17 12Zm-4 2.5 4 2.5 4-2.5M17 17v5"/>',
     arena: '<path d="M8 3h8v5a4 4 0 0 1-8 0V3ZM8 5H4v2a4 4 0 0 0 4 4m8-6h4v2a4 4 0 0 1-4 4M12 12v6m-4 3h8M9 18h6v3H9z"/>',
     scissors: '<circle cx="6" cy="6" r="3"/><circle cx="6" cy="18" r="3"/><path d="m8.2 8.2 12 12M8.2 15.8 20 4M12 12h.01"/>',
+    screenshot: '<path d="M8 4H4v4m12-4h4v4M4 16v4h4m12-4v4h-4"/><circle cx="12" cy="12" r="3.5"/>',
     newChat: '<path d="M5 5.5A2.5 2.5 0 0 1 7.5 3h9A2.5 2.5 0 0 1 19 5.5v9a2.5 2.5 0 0 1-2.5 2.5H9l-4 4V5.5Z"/><path d="M9 10h6m-3-3v6"/>',
     project: '<rect x="3.5" y="4" width="17" height="16" rx="2.5"/><path d="M9 4v16m5.5-12h2.5m-2.5 4h2.5m-2.5 4h2.5"/>',
             settings: "<path d=\"M19.13 9.68 L19.39 10.70 L21.31 10.69 L21.31 13.31 L19.39 13.30 L19.13 14.32 L18.68 15.40 L18.14 16.30 L19.51 17.66 L17.66 19.51 L16.30 18.14 L15.40 18.68 L14.32 19.13 L13.30 19.39 L13.31 21.31 L10.69 21.31 L10.70 19.39 L9.68 19.13 L8.60 18.68 L7.70 18.14 L6.34 19.51 L4.49 17.66 L5.86 16.30 L5.32 15.40 L4.87 14.32 L4.61 13.30 L2.69 13.31 L2.69 10.69 L4.61 10.70 L4.87 9.68 L5.32 8.60 L5.86 7.70 L4.49 6.34 L6.34 4.49 L7.70 5.86 L8.60 5.32 L9.68 4.87 L10.70 4.61 L10.69 2.69 L13.31 2.69 L13.30 4.61 L14.32 4.87 L15.40 5.32 L16.30 5.86 L17.66 4.49 L19.51 6.34 L18.14 7.70 L18.68 8.60Z\"/><circle cx=\"12\" cy=\"12\" r=\"3\"/>"
@@ -28,7 +29,7 @@
             'aiyou-arena': 'arena', 'aiyou-projects': 'project', 'aiyou-workbench': 'settings',
             'aiyou-context': 'book', 'aiyou-efficiency': 'sparkle', 'aiyou-usage': 'chart',
             'aiyou-folders': 'assets', 'aiyou-transcript': 'book',
-            'aiyou-theme': 'sparkle', 'aiyou-reset': 'scheduled', 'new': 'newChat', 'home': 'home'
+            'aiyou-theme': 'sparkle', 'aiyou-reset': 'scheduled', 'new': 'newChat', 'home': 'home', 'screenshot': 'screenshot'
         };
         function AiyouShortcutIcon({ id, size = 18 }) {
             if (id === 'aiyou-moke') return react.createElement('img', { src: AIYOU_MOKE_LOGO, width: 24, height: 24, alt: '', 'aria-hidden': true, draggable: false, style: { objectFit: 'contain' } });
@@ -61,10 +62,11 @@
             .aiyou-session-pane ._3WPZCG_regionArea {min-width:0;margin-left:-4px;margin-right:-10px;padding-left:4px;}
             .aiyou-sidebar-rail-only .aiyou-navigation-rail {width:100%;flex-basis:100%;}
             .aiyou-navigation-notice {margin:4px 0;font-size:12px;color:var(--dsw-alias-label-secondary);}
-            .aiyou-header-tools {display:inline-flex;align-items:center;gap:4px;flex:none;-webkit-app-region:no-drag;}
+            .aiyou-header-tools {position:relative;display:inline-flex;align-items:center;gap:4px;flex:none;-webkit-app-region:no-drag;}
             .aiyou-header-tool {display:inline-flex;align-items:center;justify-content:center;width:28px;height:28px;flex:none;padding:0;border:0;border-radius:7px;background:transparent;color:var(--dsw-alias-label-secondary);cursor:pointer;-webkit-app-region:no-drag;}
             .aiyou-header-tool:hover {color:var(--dsw-alias-label-primary);background:var(--dsw-alias-interactive-bg-hover);}
             .aiyou-header-tool:focus-visible {outline:2px solid var(--dsw-alias-brand-primary);outline-offset:-2px;}
+            .aiyou-header-capture-message {position:absolute;z-index:20;right:0;top:calc(100% + 4px);width:max-content;max-width:220px;padding:6px 8px;border:1px solid var(--dsw-alias-border-l2);border-radius:6px;background:var(--dsw-alias-bg-layer-2);color:var(--dsw-alias-label-primary);font-size:12px;white-space:normal;}
             @media(prefers-reduced-motion:reduce){.aiyou-navigation-rail *{transition:none;animation:none}}
         `;
         function installAiyouShortcutStyles(ctx) {
