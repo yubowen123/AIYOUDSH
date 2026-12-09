@@ -84,6 +84,7 @@
             installAiyouShortcutStyles(ctx);
             installAiyouBranding(ctx);
             installAiyouHeaderTools(ctx);
+            installAiyouScreenshotShortcut(ctx);
             ctx.slots.inject('sidebar.brand.name', () => ctx.slots.register({ name: 'sidebar.brand.name', priority: -100 }, () => react.createElement('span', { style: { fontSize: '16px', fontWeight: 650, letterSpacing: '-0.3px', color: 'var(--dsw-alias-label-primary)' } }, 'AIYOUDSH')));
             ctx.slots.inject('sidebar.panellist', function* () {
                 for (const [index, feature] of [...AIYOU_FEATURES.filter(row => row.placement !== 'header'), { id: 'aiyou-workbench', label: '设置', glyph: '⚙' }].entries()) {

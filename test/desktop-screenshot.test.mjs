@@ -88,3 +88,27 @@ test('DSH screenshot button starts one capture on click and reports unavailable 
   assert.deepEqual(requests, [{ path: '/aiyoucodex-dsh/screenshot', method: 'POST', body: '{}' }]);
   assert.deepEqual(changes, ['', true, '截图工具不可用', false]);
 });
+
+test('the native DSH editor can assign the screenshot command and invoke the existing capture route', async () => {
+  const source = await readFile(new URL('../packages/dsh-client-ui-sidebar/src/aiyou-header.js', import.meta.url), 'utf8');
+  const requests = [];
+  const installShortcut = vm.runInNewContext(`(() => { ${source}; return installAiyouScreenshotShortcut; })()`, {
+    fetch: async (path, options) => {
+      requests.push([path, options.method]);
+      return { ok: true, json: async () => ({ ok: true }) };
+    },
+  });
+  let command;
+  installShortcut({
+    effect: callback => callback(),
+    shortcuts: { register: feature => { command = feature; } },
+  });
+  assert.equal(command.id, 'aiyou.screenshot');
+  assert.equal(command.label(), '截图并复制');
+  assert.deepEqual(Object.keys(command.defaults), []);
+  assert.deepEqual(requests, []);
+  const action = command.resolve();
+  assert.equal(action.status, 'handled');
+  await action.run();
+  assert.deepEqual(requests, [['/aiyoucodex-dsh/screenshot', 'POST']]);
+});

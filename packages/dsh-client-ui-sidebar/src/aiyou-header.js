@@ -10,6 +10,34 @@
                         onClick: () => openFeature(feature.id, sessionId),
                     }, react.createElement(AiyouShortcutIcon, { id: feature.id }))));
         }
+        async function requestAiyouScreenshot() {
+            try {
+                const response = await fetch('/aiyoucodex-dsh/screenshot', {
+                    method: 'POST', headers: { 'content-type': 'application/json' }, body: '{}',
+                });
+                const result = await response.json();
+                if (response.ok && result?.ok === true) return '';
+                if (result?.error) return result.error;
+            } catch {}
+            return '无法打开系统截图工具。';
+        }
+        function installAiyouScreenshotShortcut(ctx) {
+            ctx.effect(() => ctx.shortcuts.register({
+                id: 'aiyou.screenshot',
+                label: () => '截图并复制',
+                aliases: ['screenshot', 'screen capture'],
+                defaults: {},
+                regions: ['page', 'editable'],
+                modals: [],
+                resolve: () => ({
+                    status: 'handled',
+                    run: async () => {
+                        const message = await requestAiyouScreenshot();
+                        if (message) AIYOU_NAV_NOTICE.set({ message, activeId: null });
+                    },
+                }),
+            }), 'aiyou: screenshot shortcut');
+        }
         function AiyouScreenshotButton() {
             const [pending, setPending] = react.useState(false);
             const [error, setError] = react.useState('');
@@ -17,15 +45,8 @@
                 setError('');
                 setPending(true);
                 try {
-                    const response = await fetch('/aiyoucodex-dsh/screenshot', {
-                        method: 'POST', headers: { 'content-type': 'application/json' }, body: '{}',
-                    });
-                    const result = await response.json();
-                    if (!response.ok || result?.ok !== true) {
-                        setError(result?.error || '无法打开系统截图工具。');
-                    }
-                } catch {
-                    setError('无法打开系统截图工具。');
+                    const message = await requestAiyouScreenshot();
+                    if (message) setError(message);
                 } finally {
                     setPending(false);
                 }
