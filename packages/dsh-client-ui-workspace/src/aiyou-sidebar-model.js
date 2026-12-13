@@ -65,17 +65,18 @@ function aiyouSidebarTags(summary, facts, annotation) {
 }
 
 /** A completed or unknown idle session is never inferred to be interrupted. */
-function aiyouSidebarInterrupted(list, sessionId, statuses) {
+function aiyouSidebarInterrupted(list, sessionId, statuses, facts = aiyouSidebarFacts(list, sessionId)) {
   const row = list.byId[sessionId];
   const status = statuses.get(sessionId);
   if ((status?.running ?? row?.running) || status?.pendingInteraction) return false;
-  return AIYOU_INTERRUPTED_REASONS.has(aiyouSidebarFacts(list, sessionId).endReason);
+  return AIYOU_INTERRUPTED_REASONS.has(facts.endReason);
 }
 
 /** Browser-safe absolute path normalization; Windows paths compare without case. */
 function aiyouSidebarFolderPath(value) {
   if (typeof value !== 'string' || !value || value.includes('\0')) return null;
-  const path = value.replaceAll('\\', '/');
+  // A backslash inside a POSIX filename is literal, not a tree separator.
+  const path = value.startsWith('/') && !value.startsWith('//') ? value : value.replaceAll('\\', '/');
   let root, body, windows = false;
   if (/^[A-Za-z]:\//u.test(path)) {
     windows = true;
@@ -115,22 +116,29 @@ function aiyouSidebarWorkspaceIds(workspaces, selected) {
   }).flatMap(workspace => workspace.sessionIds));
 }
 
-/** Filter only presentation membership, leaving account orders and native pins untouched. */
-function aiyouSidebarVisibleIds(list, workspaces, pinnedIds, archivedIds, statuses, view, selected, archivedFilter) {
+/** Derive one immutable membership snapshot for every tab, independent of display order. */
+function aiyouSidebarMembership(list, workspaces, pinnedIds, archivedIds, statuses, selected, archivedFilter, awaitingWorkspace) {
+  const projects = [];
+  const views = { projects, recent: projects, pinned: [], interrupted: [] };
+  let unknownCount = 0;
+  if (awaitingWorkspace) return { views, unknownCount };
   const pins = new Set(pinnedIds);
   const archives = new Set(archivedIds);
   const selectedIds = aiyouSidebarWorkspaceIds(workspaces, selected);
   const accounted = selected === '__ungrouped__' ? new Set(workspaces.flatMap(workspace => workspace.sessionIds)) : null;
-  return list.ids.filter(id => {
+  for (const id of list.ids) {
     const row = list.byId[id];
-    if (!row || row.origin === 'subagent' || (row.blank && !(row.retainedBy?.mainView > 0))) return false;
-    if (archivedFilter === 'only' ? !archives.has(id) : archivedFilter !== 'show' && archives.has(id)) return false;
-    if (selectedIds && !selectedIds.has(id)) return false;
-    if (accounted?.has(id)) return false;
-    if (view === 'pinned' && (!pins.has(id) || archives.has(id))) return false;
-    if (view === 'interrupted' && !aiyouSidebarInterrupted(list, id, statuses)) return false;
-    return true;
-  });
+    if (!row || row.origin === 'subagent' || (row.blank && !(row.retainedBy?.mainView > 0))) continue;
+    const archived = archives.has(id);
+    if (archivedFilter === 'only' ? !archived : archivedFilter !== 'show' && archived) continue;
+    if ((selectedIds && !selectedIds.has(id)) || accounted?.has(id)) continue;
+    projects.push(id);
+    if (pins.has(id) && !archived) views.pinned.push(id);
+    const facts = aiyouSidebarFacts(list, id);
+    if (aiyouSidebarInterrupted(list, id, statuses, facts)) views.interrupted.push(id);
+    if (facts.endReason === null && !facts.turnOpen && !row.blank && !(statuses.get(id)?.running ?? row.running)) unknownCount++;
+  }
+  return { views, unknownCount };
 }
 
 /** Make a render-only list; complete source snapshots are never mutated. */
@@ -141,20 +149,33 @@ function aiyouSidebarFilterList(list, visibleIds) {
 /** Add available summaries, folder paths and user labels to the native content-search merge. */
 function aiyouSidebarSearchPage(list, workspaces, query, annotations, page) {
   const needle = query.trim().toLocaleLowerCase();
+  const pathNeedle = needle.replaceAll('\\', '/');
+  const matchesPath = value => {
+    if (typeof value !== 'string') return;
+    const path = aiyouSidebarFolderPath(value);
+    return path?.windows ? path.path.includes(pathNeedle) : value.toLocaleLowerCase().includes(needle);
+  };
+  const pathMatchBySession = new Map();
+  for (const workspace of workspaces) {
+    const matches = matchesPath(workspace.path);
+    for (const id of workspace.sessionIds) if (!pathMatchBySession.has(id)) pathMatchBySession.set(id, matches);
+  }
   const local = list.ids.flatMap(sessionId => {
     const summary = list.byId[sessionId];
     const facts = aiyouSidebarFacts(list, sessionId);
+    const snippet = [facts.digestSummary, facts.response, facts.prompt].find(text => typeof text === 'string' && text.toLocaleLowerCase().includes(needle));
+    if (snippet) return [{ sessionId, snippet }];
     const tags = aiyouSidebarTags(summary, facts, annotations[sessionId]);
-    const workspace = workspaces.find(item => item.sessionIds.includes(sessionId));
-    const text = `${facts.prompt} ${facts.response} ${tags.join(' ')} ${workspace?.path ?? summary?.cwd ?? ''}`;
-    return text.toLocaleLowerCase().includes(needle) ? [{ sessionId, snippet: facts.response || facts.prompt }] : [];
+    const pathMatch = pathMatchBySession.get(sessionId) ?? matchesPath(summary?.cwd);
+    return pathMatch || tags.join(' ').toLocaleLowerCase().includes(needle)
+      ? [{ sessionId, snippet: facts.digestSummary || facts.response || facts.prompt }] : [];
   });
   return { ...page, items: [...local, ...page.items] };
 }
 
-/** Recent view is chronological even when a session is pinned. */
+/** Chronological tabs never rewrite the user's manual project order. */
 function aiyouSidebarOrderRows(rows, view) {
-  return view === 'recent' ? [...rows].sort((a, b) => b.updatedAt - a.updatedAt || String(a.id).localeCompare(String(b.id))) : rows;
+  return view === 'recent' || view === 'pinned' ? [...rows].sort((a, b) => b.updatedAt - a.updatedAt || String(a.id).localeCompare(String(b.id))) : rows;
 }
 
 /** Normalize only user-authored annotation fields at the local persistence input. */

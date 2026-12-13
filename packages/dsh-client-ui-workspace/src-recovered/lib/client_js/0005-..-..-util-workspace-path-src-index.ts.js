@@ -394,28 +394,19 @@
 				hasMore: content.hasMore || ordered.length > limit
 			};
 		}
-		/** Normalize separators for comparison without interpreting POSIX backslashes as separators. */
+		/** Use the sidebar filter's path rules, separating POSIX roots from UNC shares. */
 		function folderPath(path) {
-			return (/^[A-Za-z]:[/\\]/.test(path) || path.startsWith("\\\\") ? path.replaceAll("\\", "/") : path).replace(/\/+$/, "");
+			const normalized = aiyouSidebarFolderPath(path);
+			if (!normalized) return;
+			return (normalized.windows ? "win:" : "posix:") + normalized.path.replace(/\/+$/, "");
 		}
-		/**
-		* Find the nearest registered ancestor, excluding the Workspace directory itself.
-		* Paths use Host spelling; matching is case-sensitive, like Workspace identity.
-		* @param path - Workspace directory.
-		* @param parents - registered Workspace directory paths.
-		* @returns the owning parent path, or undefined when no parent contains the Workspace.
-		*/
-		function owningParentFolder(path, parents) {
+		/** Find the nearest registered ancestor without matching the directory itself. */
+		function owningParentFolder(path, keysByPath) {
 			const child = folderPath(path);
-			let owner;
-			let length = -1;
-			for (const parent of parents) {
-				const root = folderPath(parent);
-				if (root.length > length && child !== root && child.startsWith(`${root}/`)) {
-					owner = parent;
-					length = root.length;
-				}
+			if (!child) return;
+			for (let slash = child.lastIndexOf("/"); slash > 0; slash = child.lastIndexOf("/", slash - 1)) {
+				const owner = keysByPath.get(child.slice(0, slash));
+				if (owner !== void 0) return owner;
 			}
-			return owner;
 		}
 		//#endregion

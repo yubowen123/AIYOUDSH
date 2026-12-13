@@ -34,7 +34,7 @@
                     setAiyouView: (d, view) => { d.aiyouView = view; },
                     setAiyouWorkspace: (d, workspaceId) => {
                         d.aiyouWorkspace = workspaceId;
-                        if (workspaceId !== '*' && workspaceId !== '__ungrouped__') d.groupExpansion[workspaceId] = true;
+                        if (workspaceId !== '*') d.groupExpansion[workspaceId === '__ungrouped__' ? '' : workspaceId] = true;
                     },
                     setAiyouQuery: (d, query) => { d.aiyouQuery = query; },
                     setAiyouAnnotation: (d, sessionId, annotation) => {

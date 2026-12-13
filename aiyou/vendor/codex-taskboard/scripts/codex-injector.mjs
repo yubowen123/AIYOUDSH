@@ -39,6 +39,8 @@ const taskboardPageUrl = `${taskboardOrigin}/?host=codex`;
 const hostBindingName = "__codexTaskboardHostV1";
 const hostHeartbeatName = "__codexTaskboardHostHeartbeatV1";
 const hostStartupTokenName = "__codexTaskboardHostStartupTokenV1";
+// Use the stable action key on enhanced rails, with both labels for older renderers.
+const taskboardEntrySelector = '#codex-taskboard-entry, #codex-sidebar-shortcut-grid[data-codex-shortcut-layout="rail"] :is([data-codex-shortcut-sort-key="enhancement:project-management"], [data-codex-sidebar-shortcut-name="任务大厅"], [data-codex-sidebar-shortcut-name="项目管理"])';
 const injectionSourceHashName = "__CODEX_TASKBOARD_SOURCE_HASH__";
 const injectionScriptIdentifierName = "__CODEX_TASKBOARD_SCRIPT_IDENTIFIER__";
 const codexAutomationMethods = new Set([
@@ -368,7 +370,7 @@ async function waitForResidentInjectorReady(port, pid, startupToken, expectedSou
           const readiness = await cdp.send("Runtime.evaluate", {
             expression: `({
               token: window[${JSON.stringify(hostStartupTokenName)}],
-              taskboardEntryMounted: Boolean(document.getElementById("codex-taskboard-entry")),
+              taskboardEntryMounted: Boolean(document.querySelector(${JSON.stringify(taskboardEntrySelector)})),
               sourceHash: window.__codexTaskboardInjection__?.sourceHash || null
             })`,
             returnByValue: true,
@@ -1007,8 +1009,7 @@ async function readInjectionStatus(cdp) {
       version: window.__codexTaskboardInjection__?.version || null,
       sourceHash: window.__codexTaskboardInjection__?.sourceHash || null,
       scriptIdentifier: window[${JSON.stringify(injectionScriptIdentifierName)}] || null,
-      entryMounted: Boolean(document.getElementById("codex-taskboard-entry")
-        || document.querySelector('#codex-sidebar-shortcut-grid[data-codex-shortcut-layout="rail"] [data-codex-sidebar-shortcut-name="项目管理"]')),
+      entryMounted: Boolean(document.querySelector(${JSON.stringify(taskboardEntrySelector)})),
       pageMounted: Boolean(document.getElementById("codex-taskboard-page")),
       pageVisible: document.getElementById("codex-taskboard-page")?.hidden === false,
       frameUrl: document.getElementById("codex-taskboard-frame")?.src || null

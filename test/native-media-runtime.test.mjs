@@ -2,22 +2,39 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
 import { mkdtemp, mkdir, rm, writeFile } from 'node:fs/promises';
-import { tmpdir } from 'node:os';
+import { tmpdir, release } from 'node:os';
 import path from 'node:path';
 import { createRequire } from 'node:module';
-import { fileURLToPath } from 'node:url';
+import { canvasMediaPaths } from '../aiyou/modules/canvas/index.js';
 
-test('Intel FFmpeg runs all ten canvas media operations', {
-  skip: process.platform !== 'darwin' || process.arch !== 'x64' ? 'Requires native macOS x64 media payload execution' : false,
+test('a missing Windows media binary leaves PATH search enabled for that tool only', async t => {
+  const root = await mkdtemp(path.join(tmpdir(), 'dsh-media-paths-'));
+  t.after(() => rm(root, {recursive:true, force:true}));
+  const target = {root, env:{}, platform:'win32', arch:'x64'};
+  assert.deepEqual(canvasMediaPaths(target), {});
+  const directory = path.join(root, 'vendor/media-tools/win32-x64/bin');
+  const ffmpegPath = path.join(directory, 'ffmpeg.exe');
+  await mkdir(directory, {recursive:true});
+  await writeFile(ffmpegPath, 'fixture');
+  assert.deepEqual(canvasMediaPaths(target), {ffmpegPath});
+  const env = {DSH_FFMPEG_PATH:path.join(root, 'override', 'ffmpeg.exe'), DSH_FFPROBE_PATH:path.join(root, 'override', 'ffprobe.exe')};
+  assert.deepEqual(canvasMediaPaths({...target, env}), {ffmpegPath:env.DSH_FFMPEG_PATH, ffprobePath:env.DSH_FFPROBE_PATH});
+});
+
+const mediaArch = process.env.AIYOUDSH_TEST_MEDIA_ARCH || process.arch;
+const canRun = process.platform === 'darwin' && (mediaArch === 'x64' ||
+  (mediaArch === 'arm64' && process.arch === 'arm64' && parseInt(release(), 10) >= 25));
+test(`macOS ${mediaArch} FFmpeg runs all ten canvas media operations`, {
+  skip: canRun ? false : 'Requires compatible macOS media payload execution',
   timeout: 120000,
 }, async t => {
-  const directory = await mkdtemp(path.join(tmpdir(), 'aiyoudsh-intel-media-'));
-  const ffmpegPath = fileURLToPath(new URL('../aiyou/vendor/media-tools/darwin-x64/bin/ffmpeg', import.meta.url));
-  const ffprobePath = path.join(path.dirname(ffmpegPath), 'ffprobe');
+  const directory = await mkdtemp(path.join(tmpdir(), 'aiyoudsh-media-'));
+  const {ffmpegPath, ffprobePath} = canvasMediaPaths({env:{}, arch:mediaArch});
+  assert.ok(ffmpegPath && ffprobePath, 'Both native tools must resolve through the shipped canvas module');
   const { tryHandleLocalMediaCommand } = createRequire(import.meta.url)('../aiyou/vendor/aiyouplus-canvas/node/aiyouplus-local-media.cjs');
   const active = new Set();
   const context = { ffmpegPath, ffprobePath, mediaTimeoutMs: 30000, onMediaProcess: e => e.phase === 'start' ? active.add(e.pid) : active.delete(e.pid) };
-  const report = { platform: process.platform, arch: process.arch, node: process.version, checks: [], modelRequests: 0, supplierVideoRequests: 0 };
+  const report = { platform: process.platform, arch: process.arch, mediaArch, node: process.version, checks: [], modelRequests: 0, supplierVideoRequests: 0 };
   const run = (tool, args) => execFileSync(tool, args, { timeout: 30000, maxBuffer: 8 * 1024 * 1024 });
   const base = ['-hide_banner', '-v', 'error', '-nostdin', '-protocol_whitelist', 'file,pipe'];
   const ffmpeg = args => run(ffmpegPath, [...base, ...args]);

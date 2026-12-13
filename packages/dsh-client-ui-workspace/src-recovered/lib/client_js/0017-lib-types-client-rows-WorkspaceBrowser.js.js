@@ -270,12 +270,8 @@
 			]);
 			const parents = (0, react.useMemo)(() => {
 				if (!nestWorkspaces) return /* @__PURE__ */ new Map();
-				const keysByPath = new Map(workspaces.map((workspace) => [workspace.path, workspace.workspaceId]));
-				const paths = [...keysByPath.keys()];
-				return new Map(workspaces.map((workspace) => {
-					const path = owningParentFolder(workspace.path, paths);
-					return [workspace.workspaceId, path === void 0 ? void 0 : keysByPath.get(path)];
-				}));
+				const keysByPath = new Map(workspaces.map(workspace => [folderPath(workspace.path), workspace.workspaceId]));
+				return new Map(workspaces.map(workspace => [workspace.workspaceId, owningParentFolder(workspace.path, keysByPath)]));
 			}, [nestWorkspaces, workspaces]);
 			const currentAncestors = (0, react.useMemo)(() => {
 				const keys = /* @__PURE__ */ new Set();
@@ -625,7 +621,7 @@
 							onReveal: node.id === revealSessionId ? () => {
 								onSessionRevealed(node.id);
 							} : void 0,
-							drag: aiyouView === "recent" ? void 0 : {
+							drag: aiyouView === "recent" || aiyouView === "pinned" ? void 0 : {
 								start: () => {
 									dropCommitted.current = false;
 									setDrag({
@@ -665,10 +661,8 @@
 			});
 		}
 		/** Flat search body: local metadata matches plus the current Host result page. */
-		function SearchResults({ aiyouVisibleIds, aiyouAnnotations, useSessions, useSessionStatus, open, onUnarchive, workspaces, archivedSessionIds, archivedFilter, query, remote, resultLimit, usePanelInfo, t }) {
+		function SearchResults({ list, aiyouAnnotations, useSessionStatus, open, onUnarchive, workspaces, archivedSessionIds, archivedFilter, query, remote, resultLimit, usePanelInfo, t }) {
 			const panelActive = usePanelInfo((info) => info.activePanelId !== null);
-			const sourceList = useSessions((s) => s);
-            const list = react.useMemo(() => aiyouSidebarFilterList(sourceList, aiyouVisibleIds), [sourceList, aiyouVisibleIds]);
 			const statuses = useSessionStatus((s) => s);
 			const currentRemote = remote.query === query ? remote : {
 				query,
@@ -755,20 +749,24 @@
             const aiyouStatuses = useSessionStatus(state => state);
             const aiyouView = useStore(state => state.aiyouView ?? 'projects');
             const storedAiyouWorkspace = useStore(state => state.aiyouWorkspace ?? '*');
-            const aiyouWorkspace = storedAiyouWorkspace === '*' || storedAiyouWorkspace === '__ungrouped__' || workspaces.some(item => item.workspaceId === storedAiyouWorkspace) ? storedAiyouWorkspace : '*';
+            const workspaceReady = workspacePhase === "ready" && workspaceStreamState !== "loading";
+            // A saved filter can arrive before workspace membership. Do not expose all sessions
+            // as ungrouped, or treat a still-loading project as a deleted one.
+            const knownWorkspace = storedAiyouWorkspace === '*' || storedAiyouWorkspace === '__ungrouped__' || workspaces.some(item => item.workspaceId === storedAiyouWorkspace);
+            const awaitingWorkspace = !workspaceReady && (!knownWorkspace || storedAiyouWorkspace === '__ungrouped__');
+            const aiyouWorkspace = workspaceReady && !knownWorkspace ? '*' : storedAiyouWorkspace;
             const aiyouAnnotations = useStore(state => state.aiyouAnnotations) ?? {};
 
 			const directoryFlowAvailable = useDirectoryFlow((occupied) => occupied);
 			const groupBy = useStore((s) => s.groupBy);
 			const orderBy = useStore((s) => s.orderBy);
 			const archivedFilter = useStore((s) => s.archivedFilter ?? "default");
-            const aiyouVisibleIds = react.useMemo(() => aiyouSidebarVisibleIds(
-                list, workspaces, pinnedSessionIds, archivedSessionIds, aiyouStatuses, aiyouView, aiyouWorkspace, archivedFilter,
-            ), [list, workspaces, pinnedSessionIds, archivedSessionIds, aiyouStatuses, aiyouView, aiyouWorkspace, archivedFilter]);
+            const { views: aiyouViews, unknownCount: aiyouUnknownCount } = react.useMemo(() => aiyouSidebarMembership(
+                list, workspaces, pinnedSessionIds, archivedSessionIds, aiyouStatuses, aiyouWorkspace, archivedFilter, awaitingWorkspace,
+            ), [list, workspaces, pinnedSessionIds, archivedSessionIds, aiyouStatuses, aiyouWorkspace, archivedFilter, awaitingWorkspace]);
+            const aiyouVisibleIds = aiyouViews[aiyouView] ?? aiyouViews.projects;
             const aiyouRenderList = react.useMemo(() => aiyouSidebarFilterList(list, aiyouVisibleIds), [list, aiyouVisibleIds]);
-            const aiyouCounts = react.useMemo(() => Object.fromEntries(AIYOU_SIDEBAR_VIEWS.map(view => [view, aiyouSidebarVisibleIds(list, workspaces, pinnedSessionIds, archivedSessionIds, aiyouStatuses, view, aiyouWorkspace, archivedFilter).length])), [list, workspaces, pinnedSessionIds, archivedSessionIds, aiyouStatuses, aiyouWorkspace, archivedFilter]);
-            const aiyouUnknownCount = aiyouSidebarVisibleIds(list, workspaces, pinnedSessionIds, archivedSessionIds, aiyouStatuses, 'projects', aiyouWorkspace, archivedFilter).filter(id => aiyouSidebarFacts(list, id).endReason === null && !aiyouSidebarFacts(list, id).turnOpen && !list.byId[id].blank && !(aiyouStatuses.get(id)?.running ?? list.byId[id].running)).length;
-            const aiyouRenderWorkspaces = aiyouWorkspace === '*' ? workspaces : workspaces.filter(workspace => workspace.sessionIds.some(id => aiyouVisibleIds.includes(id)));
+            const aiyouCounts = Object.fromEntries(AIYOU_SIDEBAR_VIEWS.map(view => [view, aiyouViews[view].length]));
 
 			const groupExpansion = useStore((s) => s.groupExpansion);
 			const sessionOrderByAccount = useStore((s) => s.sessionOrderByAccount);
@@ -782,7 +780,6 @@
 			const leaveArchivedOnly = () => {
 				actions.setArchivedFilter("default");
 			};
-			const workspaceReady = workspacePhase === "ready" && workspaceStreamState !== "loading";
 			const mainSessionId = Object.values(list.byId).find((session) => (session.retainedBy.mainView ?? 0) > 0)?.id;
 			const currentBlank = mainSessionId !== void 0 && list.byId[mainSessionId]?.blank === true ? mainSessionId : void 0;
 			const ungroupedMemberIds = (0, react.useMemo)(() => {
@@ -813,6 +810,12 @@
 				sessionOrderByAccount,
 				workspaces
 			]);
+            const aiyouRenderWorkspaces = react.useMemo(() => {
+                if (aiyouWorkspace === '*') return orderedWorkspaces;
+                if (aiyouWorkspace === '__ungrouped__') return [];
+                const ids = new Set(aiyouViews.projects);
+                return orderedWorkspaces.filter(workspace => workspace.workspaceId === aiyouWorkspace || workspace.sessionIds.some(id => ids.has(id)));
+            }, [orderedWorkspaces, aiyouWorkspace, aiyouViews.projects]);
 			const orderedUngroupedSessionIds = (0, react.useMemo)(() => {
 				return pinCurrentBlank(orderBy === "updated" ? orderByRecency(ungroupedMemberIds, list.byId) : reconcileManualOrder(ungroupedMemberIds, sessionOrderByAccount[""], list.byId, orderState), currentBlank !== void 0 && ungroupedMemberIds.includes(currentBlank) ? currentBlank : void 0);
 			}, [
@@ -1215,10 +1218,13 @@
 					}),
 					(0, react_jsx_runtime.jsx)("div", {
 						className: WorkspaceBrowser_module_css_default.listArea,
-						children: wide && (normalizedQuery !== "" ? (0, react_jsx_runtime.jsx)(SearchResults, {
-                            aiyouVisibleIds, aiyouAnnotations,
+						children: wide && (awaitingWorkspace ? (0, react_jsx_runtime.jsx)("div", {
+                            className: WorkspaceBrowser_module_css_default.empty,
+                            role: "status",
+                            children: t("picker.loading")
+                        }) : normalizedQuery !== "" ? (0, react_jsx_runtime.jsx)(SearchResults, {
+                            list: aiyouRenderList, aiyouAnnotations,
 							usePanelInfo,
-							useSessions,
 							useSessionStatus,
 							open: openSearchResult,
 							onUnarchive: onSessionUnarchive,
@@ -1254,7 +1260,7 @@
 							useSessionStatus,
 							onSessionRenameRequest: requestSessionRename,
 							renderSlot,
-							workspaces: orderedWorkspaces.filter(workspace => aiyouRenderWorkspaces.some(item => item.workspaceId === workspace.workspaceId)),
+							workspaces: aiyouRenderWorkspaces,
 							ungroupedSessionIds: orderedUngroupedSessionIds,
 							workspaceReady,
 							nestWorkspaces: groupBy === "workspace-tree",

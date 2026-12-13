@@ -23,7 +23,9 @@ async function temp(t){const root=await fs.realpath(await fs.mkdtemp(path.join(o
 
 async function pollFixture(t,{late=false,lostAck=false}={}){
  const root=await temp(t),projects=createProjectStore({rootDir:root}),p=await projects.bind({sessionId:'s',cwd:root}),panel={sessionId:'s',projectId:p.id,panelId:'audit_panel_writer',revision:0,snapshot:{nodes:[],edges:[]}};
- const coordinator=createCommandService({projects,timeoutMs:100,journalDir:path.join(root,'receipts')});await coordinator.panel(panel);
+ // Only the expiry case requires a short deadline. A retried local HTTP
+ // receipt needs time for two round trips even under concurrent native builds.
+ const coordinator=createCommandService({projects,timeoutMs:late ? 100 : 2000,journalDir:path.join(root,'receipts')});await coordinator.panel(panel);
  let context,release,started,ackLost=false,cycles=0;const began=new Promise(resolve=>started=resolve),gate=new Promise(resolve=>release=resolve),executed=[],replies=[],notices=[],cache=new Map();
  const server=http.createServer(async(req,res)=>{try{const url=new URL(req.url,'http://local');let value;
   if(url.pathname==='/events')value=await coordinator.poll(Object.fromEntries(url.searchParams));

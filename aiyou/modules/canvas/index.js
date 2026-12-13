@@ -1,4 +1,4 @@
-import {createReadStream} from 'node:fs';
+import {createReadStream,statSync} from 'node:fs';
 import {stat,realpath,readFile,appendFile,mkdir} from 'node:fs/promises';
 import {dirname,join,resolve,relative,isAbsolute,extname} from 'node:path';
 import {fileURLToPath} from 'node:url';
@@ -19,6 +19,21 @@ const objectSchema={type:'object',properties:{},additionalProperties:true};
 const mime={'.html':'text/html; charset=utf-8','.js':'text/javascript; charset=utf-8','.mjs':'text/javascript; charset=utf-8','.css':'text/css; charset=utf-8','.json':'application/json','.svg':'image/svg+xml','.png':'image/png','.jpg':'image/jpeg','.webp':'image/webp','.woff2':'font/woff2','.wasm':'application/wasm','.mp3':'audio/mpeg','.mp4':'video/mp4'};
 const inside=(root,path)=>{const r=relative(root,path);return r===''||(!r.startsWith('..')&&!isAbsolute(r));};
 async function streamFile(req,res,file){const s=await stat(file);if(!s.isFile())fail('文件不存在',404);const headers={'content-type':mime[extname(file)]||'application/octet-stream','cache-control':'no-store','accept-ranges':'bytes','x-content-type-options':'nosniff'};let start=0,end=s.size-1,status=200;const range=req.headers.range;if(range){const match=/^bytes=(\d*)-(\d*)$/.exec(range);if(!match){res.writeHead(416,{'content-range':'bytes */'+s.size});res.end();return;}if(match[1]===''){start=Math.max(0,s.size-Number(match[2]));}else{start=Number(match[1]);if(match[2])end=Math.min(Number(match[2]),s.size-1);}if(start>end||start>=s.size||!Number.isSafeInteger(start)||!Number.isSafeInteger(end)){res.writeHead(416,{'content-range':'bytes */'+s.size});res.end();return;}status=206;headers['content-range']=`bytes ${start}-${end}/${s.size}`;}headers['content-length']=Math.max(0,end-start+1);res.writeHead(status,headers);if(req.method==='HEAD'||!s.size){res.end();return;}await new Promise((ok,no)=>{const stream=createReadStream(file,{start,end});stream.on('error',no);res.on('close',()=>{stream.destroy();ok();});res.on('finish',ok);stream.pipe(res);});}
+// The media engine only searches PATH for tools without an explicit path.
+// Windows packages may ship neither binary; one installed tool must not
+// prevent discovery of the other one.
+export function canvasMediaPaths({env=process.env,platform=process.platform,arch=process.arch,root=DOMAIN}={}){
+ const result={};
+ for(const tool of ['ffmpeg','ffprobe']){
+  const override=env['DSH_'+tool.toUpperCase()+'_PATH'];
+  if(override){result[tool+'Path']=override;continue;}
+  const file=join(root,'vendor/media-tools',platform+'-'+arch,'bin',platform==='win32'?tool+'.exe':tool);
+  let stat;
+  try{stat=statSync(file,{throwIfNoEntry:false});}catch{continue;}
+  if(stat?.isFile()&&(platform==='win32'||(stat.mode&0o111)))result[tool+'Path']=file;
+ }
+ return result;
+}
 export function apply(ctx){
  ctx=guardContext(ctx);ownServices(ctx,'asset-console');
  const projects=createProjectStore({rootDir:join(stateRoot(),'canvas')}), assets=createAssetGateway({connect:()=>service('asset-console')});
@@ -35,7 +50,7 @@ export function apply(ctx){
   if((patch?createHash('sha256').update(patch).digest('hex'):null)!==receipt.patchSha256)throw new CanvasError('INVALID_RECEIPT','增量保存内容校验失败');
   await projects.recordDocument(p.id,{documentRef:value.documentRef,revision:value.revision});
  }});
- const mediaPaths={ffmpegPath:process.env.DSH_FFMPEG_PATH||join(DOMAIN,'vendor/media-tools',process.platform+'-'+process.arch,'bin',process.platform==='win32'?'ffmpeg.exe':'ffmpeg'),ffprobePath:process.env.DSH_FFPROBE_PATH||join(DOMAIN,'vendor/media-tools',process.platform+'-'+process.arch,'bin',process.platform==='win32'?'ffprobe.exe':'ffprobe')};
+ const mediaPaths=canvasMediaPaths();
  const emit=(event,payload,context={})=>{if(context.projectId)coordinator.emit(context,event,payload);};
  async function backend(project){if(!backends.has(project.id)){const mediaTools={...mediaPaths};const b=createCanvasBackend({rootDir:project.rootDir,assets,models:{invoke:(...args)=>{if(!models)throw new CanvasError('HOST_NOT_READY','DSH 模型服务尚未就绪',503);return models.invoke(...args);}},emit:(event,payload)=>emit(event,payload,{projectId:project.id}),mediaTools,host:{toolSend:async(args,c)=>{const selected=await projects.forSession(c.sessionId);if(selected.id!==c.projectId)throw new CanvasError('PROJECT_MISMATCH','创作工具与当前已选画布项目不一致');const ids=Array.isArray(args.assets)?args.assets:[];if(ids.length>100||ids.some(id=>typeof id!=='string'||!id))throw new CanvasError('INVALID_ASSETS','发送素材参数无效');if(typeof args.text!=='undefined'&&typeof args.text!=='string')throw new CanvasError('INVALID_TEXT','发送文本参数无效');if(!ids.length&&!args.text)throw new CanvasError('EMPTY_CONTENT','没有可发送到画布的内容');for(const id of ids){const asset=await assets.get(id);if(!asset||asset.id!==id)throw new CanvasError('ASSET_NOT_FOUND','发送素材必须使用DSH稳定原件assetId',404);}let state=await coordinator.execute(c,{requestId:randomUUID(),action:'snapshot'},{signal:c.signal});const receipts=[];for(const assetId of ids){state=await coordinator.execute(c,{requestId:randomUUID(),expectedRevision:state.revision,action:'import_asset',payload:{assetId}},{signal:c.signal});receipts.push(state);}if(args.text){state=await coordinator.execute(c,{requestId:randomUUID(),expectedRevision:state.revision,action:'write_text',payload:{nodeName:'创作工具文本',content:args.text}},{signal:c.signal});receipts.push(state);}return{status:'completed',projectId:c.projectId,revision:state.revision,documentRef:state.documentRef,receipts};},production:async(args,c)=>{const state=await coordinator.execute(c,{requestId:randomUUID(),action:'snapshot'},{signal:c.signal});const result=await coordinator.execute(c,{requestId:args.requestId||randomUUID(),expectedRevision:state.revision,action:'production',payload:{method:args.method,args:args.args||[]}},{signal:c.signal});return result.actionResult?.result;}}});backends.set(project.id,b);}return backends.get(project.id);}
  const mediaTools={...mediaPaths,async invoke(command,args,c){const p=await projects.get(c.projectId);if(!p)throw new CanvasError('PROJECT_NOT_FOUND','画布项目不存在',404);const b=await backend(p);return b.media?b.media(command,args,c):b.invoke(command,args,c);},async probe(path,c){return this.invoke('aiyouplus_media_probe',{inputPath:path},c);}};

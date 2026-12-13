@@ -8,7 +8,7 @@ import vm from 'node:vm';
 const packageRoot = new URL('../', import.meta.url);
 const read = path => readFileSync(new URL(path, packageRoot), 'utf8');
 const modelSource = read('src/aiyou-sidebar-model.js');
-const exposed = ['aiyouFoldSidebarFacts', 'aiyouSidebarFacts', 'aiyouSidebarInterrupted', 'aiyouSidebarVisibleIds', 'aiyouSidebarFilterList', 'aiyouSidebarSearchPage', 'aiyouSidebarAnnotation', 'aiyouSidebarOrderRows', 'AIYOU_EMPTY_SIDEBAR_FACTS'];
+const exposed = ['aiyouFoldSidebarFacts', 'aiyouSidebarFacts', 'aiyouSidebarInterrupted', 'aiyouSidebarMembership', 'aiyouSidebarFilterList', 'aiyouSidebarSearchPage', 'aiyouSidebarAnnotation', 'aiyouSidebarOrderRows', 'AIYOU_EMPTY_SIDEBAR_FACTS'];
 const model = vm.runInNewContext(`${modelSource}\n({${exposed.join(',')}})`, { Set, Map });
 const plain = value => JSON.parse(JSON.stringify(value));
 const event = (type, data, seq = 0) => ({ type, data, seq, time: 100 + seq });
@@ -65,7 +65,7 @@ test('previews are bounded for large unicode text and ignore nontext blocks', ()
 
 test('four views use native pin/archive membership and never confuse idle or waiting with interruption', () => {
   const { list, workspaces, statuses, pins, archives } = fixture();
-  const visible = view => plain(model.aiyouSidebarVisibleIds(list, workspaces, pins, archives, statuses, view, '*', 'default'));
+  const visible = view => plain(model.aiyouSidebarMembership(list, workspaces, pins, archives, statuses, '*', 'default').views[view]);
   assert.deepEqual(visible('pinned'), ['old']);
   assert.deepEqual(visible('interrupted'), ['stopped']);
   assert.deepEqual(visible('recent'), ['old', 'new', 'stopped', 'running', 'waiting', 'unknown']);
@@ -77,11 +77,11 @@ test('four views use native pin/archive membership and never confuse idle or wai
 test('folder filters include registered descendants, respect path boundaries and preserve full accounting', () => {
   const { list, workspaces, statuses, pins, archives } = fixture();
   const before = JSON.stringify({ list, workspaces });
-  const visible = model.aiyouSidebarVisibleIds(list, workspaces, pins, archives, statuses, 'projects', 'parent', 'show');
+  const visible = model.aiyouSidebarMembership(list, workspaces, pins, archives, statuses, 'parent', 'show').views.projects;
   assert.deepEqual(plain(visible), ['old', 'new', 'stopped', 'running', 'waiting']);
   const filtered = model.aiyouSidebarFilterList(list, visible);
   assert.equal(filtered.byId.archive, undefined);
-  assert.deepEqual(plain(model.aiyouSidebarVisibleIds(list, workspaces, pins, archives, statuses, 'projects', '__ungrouped__', 'default')), ['unknown']);
+  assert.deepEqual(plain(model.aiyouSidebarMembership(list, workspaces, pins, archives, statuses, '__ungrouped__', 'default').views.projects), ['unknown']);
   assert.equal(JSON.stringify({ list, workspaces }), before);
 });
 
@@ -120,7 +120,9 @@ function browserHarness(state, overrides = {}) {
     useState: initial => [typeof initial === 'function' ? initial() : initial, () => {}],
     useEffect: fn => { effects.push(fn); }, useRef: initial => ({ current: initial }),
   };
-  const jsxRuntime = { jsx: element, jsxs: element, Fragment: 'fragment' };
+  // The automatic JSX runtime receives a key as the third argument, not children.
+  const jsx = (type, props, key) => ({ type, props, key });
+  const jsxRuntime = { jsx, jsxs: jsx, Fragment: 'fragment' };
   const require = id => {
     if (id === 'react') return React;
     if (id === 'react/jsx-runtime') return jsxRuntime;
@@ -181,6 +183,108 @@ test('assembled native browser wires filters, cards and preserved search without
   const search = descendants(searchTree).find(node => node.type === searchHarness.internals.SearchResults);
   search.props.open('old');
   assert.deepEqual(searchHarness.calls, [['open', 'old']]);
+});
+
+test('an unresolved stored workspace never falls back to unrelated sessions, including during search', () => {
+  const state = { groupBy: 'workspace', orderBy: 'updated', groupExpansion: {}, sessionOrderByAccount: {}, aiyouView: 'recent', aiyouWorkspace: 'nested' };
+  const { internals, props } = browserHarness(state);
+  const original = props.useWorkspaces;
+  let phase = 'loading', items = [];
+  props.useWorkspaces = select => original(data => select({ ...data, phase, items }));
+  const render = () => descendants(internals.WorkspaceBrowser(props));
+  for (const selected of ['nested', '__ungrouped__']) {
+    state.aiyouWorkspace = selected;
+    for (const query of ['', '视频']) {
+      state.aiyouQuery = query;
+      const pending = render();
+      assert.equal(pending.some(node => node.type === internals.SearchResults || node.type === internals.FlatList), false);
+      assert.ok(pending.some(node => node.props?.role === 'status'));
+    }
+  }
+  state.aiyouWorkspace = 'nested';
+  state.aiyouQuery = '';
+  phase = 'ready';
+  items = fixture().workspaces;
+  assert.deepEqual(plain(render().find(node => node.type === internals.FlatList).props.list.ids), ['new']);
+  state.aiyouQuery = '视频';
+  const search = render().find(node => node.type === internals.SearchResults);
+  const remote = { query: state.aiyouQuery, status: 'ready', items: [{ sessionId: 'old', snippet: '另一个工作区' }], hasMore: false };
+  const matches = descendants(internals.SearchResults({ ...search.props, remote })).filter(node => node.props?.result);
+  assert.deepEqual(matches.map(node => node.props.result.id), ['new']);
+  state.aiyouWorkspace = 'deleted';
+  assert.equal(render().find(node => node.type === internals.AiyouSidebarControls).props.selected, '*');
+});
+
+test('pinned sessions stay newest first without changing project manual order or exposing a misleading drag handle', () => {
+  const state = { groupBy: 'flat', orderBy: 'manual', groupExpansion: {}, sessionOrderByAccount: { __flat_session_order__: ['old', 'new'] }, aiyouView: 'pinned', aiyouWorkspace: '*' };
+  const { internals, props } = browserHarness(state);
+  const original = props.useWorkspaces;
+  props.useWorkspaces = select => original(data => select({ ...data, pinnedSessionIds: ['old', 'new'] }));
+  const cards = () => {
+    const flat = descendants(internals.WorkspaceBrowser(props)).find(node => node.type === internals.FlatList);
+    return descendants(internals.FlatList(flat.props)).filter(node => node.type === internals.AiyouSessionCard);
+  };
+  const pinned = cards();
+  assert.deepEqual(pinned.map(card => card.props.node.id), ['new', 'old']);
+  assert.ok(pinned.every(card => !card.props.drag));
+  state.aiyouView = 'projects';
+  assert.deepEqual(cards().slice(0, 2).map(card => card.props.node.id), ['old', 'new']);
+  assert.deepEqual(state.sessionOrderByAccount.__flat_session_order__, ['old', 'new']);
+});
+
+test('a selected empty workspace retains its native new session action and ungrouped opens its own group', () => {
+  const { internals, props } = browserHarness({ groupBy: 'workspace', orderBy: 'updated', groupExpansion: {}, sessionOrderByAccount: {}, aiyouView: 'projects', aiyouWorkspace: 'other' });
+  const starts = [];
+  props.startSession = workspaceId => starts.push(workspaceId);
+  const tree = descendants(internals.WorkspaceBrowser(props)).find(node => node.type === internals.SessionTree);
+  assert.deepEqual(plain(tree.props.workspaces.map(item => item.workspaceId)), ['other']);
+  const project = descendants(internals.SessionTree(tree.props)).find(node => node.props?.group?.workspaceId === 'other');
+  project.props.onCreate();
+  assert.deepEqual(starts, ['other']);
+  const store = internals.createWorkspaceViewStore();
+  const state = store.init();
+  state.groupExpansion.parent = false;
+  store.actions.setAiyouWorkspace(state, '__ungrouped__');
+  assert.equal(state.groupExpansion[''], true);
+  assert.equal(state.groupExpansion.parent, false);
+});
+
+test('folder membership and tree nesting use the same Mac, drive and UNC boundaries', () => {
+  const { internals, props } = browserHarness({ groupBy: 'workspace-tree', orderBy: 'updated', groupExpansion: { parent: false }, sessionOrderByAccount: {}, aiyouView: 'projects', aiyouWorkspace: '*' });
+  const original = props.useWorkspaces;
+  for (const [parent, child, nested] of [
+    ['/work/Film', '/work/Film/episode', true],
+    ['/work/Film', '/work/Film\\episode', false],
+    ['/work/Film', '/work/Film/../Other', false],
+    ['/work/Film', '/work/film/episode', false],
+    ['C:\\Work\\Film', 'c:/work/film/episode', true],
+    ['C:\\Work\\Film', 'D:/Work/Film/episode', false],
+    ['\\\\Server\\Share\\Film', '//server/share/film/episode', true],
+    ['/', '//server/share/film', false],
+  ]) {
+    const items = fixture().workspaces.slice(0, 2);
+    items[0].path = parent;
+    items[1].path = child;
+    const { list, statuses, pins, archives } = fixture();
+    const scope = model.aiyouSidebarMembership(list, items, pins, archives, statuses, 'parent', 'default');
+    assert.equal(scope.views.projects.includes('new'), nested, child);
+    props.useWorkspaces = select => original(data => select({ ...data, items }));
+    const tree = descendants(internals.WorkspaceBrowser(props)).find(node => node.type === internals.SessionTree);
+    const groups = descendants(internals.SessionTree(tree.props)).filter(node => node.props?.group);
+    assert.equal(groups.some(node => node.props.group.workspaceId === 'nested'), !nested, child);
+  }
+});
+
+test('sidebar search matches a visible digest and reads folder membership once per workspace', () => {
+  const { list, workspaces } = fixture();
+  list.projectionsBySession.old.values.aiyouSidebar.digestSummary = '仅摘要里的发布日期';
+  let reads = 0;
+  const indexed = workspaces.map(workspace => ({ ...workspace, get sessionIds() { reads++; return workspace.sessionIds; } }));
+  const results = model.aiyouSidebarSearchPage(list, indexed, '发布日期', {}, { items: [], hasMore: false });
+  assert.deepEqual(plain(results.items), [{ sessionId: 'old', snippet: '仅摘要里的发布日期' }]);
+  assert.equal(reads, workspaces.length);
+  workspaces[1].path = 'C:\\Work\\Film\\ep1';
+  assert.deepEqual(plain(model.aiyouSidebarSearchPage(list, workspaces, 'C:/work/Film', {}, { items: [] }).items.map(item => item.sessionId)), ['new']);
 });
 
 test('native viewing store persists annotation fields alongside existing full account orders', () => {
