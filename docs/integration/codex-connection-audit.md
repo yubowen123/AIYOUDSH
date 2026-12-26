@@ -98,4 +98,4 @@ ASAR 内 pi-ai 公共模块：
 | `dist/providers/openai-codex.js` | `44087142be22adfd09cf1a87edbbdb74ce155b5fd34e70fa4666f3a9f8a9a680` |
 | `dist/auth/oauth/openai-codex.js` | `0b94a219ddb5982f0ee543ef03138ed0254ce6ee0a57c9d89d39c242e2eaf6f6` |
 
-源码根目录：`/Users/yubowen/Documents/ChatGPT/管理优化/将 AIYOUcodex 结构优化移植到 deepseekharness/deepseekharness-reconstructed`。
+源码根目录：`deepseekharness-reconstructed`。

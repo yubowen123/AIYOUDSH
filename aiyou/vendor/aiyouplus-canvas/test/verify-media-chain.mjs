@@ -11,7 +11,7 @@ import {createAssetGateway} from '../../../lib/canvas/asset-gateway.mjs';
 import {createCanvasAssetStore,canvasAssetRoute} from '../../codex-workspace-enhancer/asset-browser/canvas-asset-store.js';
 
 const repo=path.resolve(fileURLToPath(new URL('../../../../',import.meta.url)));
-const output=process.argv[2]||'/Users/yubowen/Documents/ChatGPT/AI 游戏拓展/安装 reverse-skill 技能/融合设计/媒体全链路验证';
+const output=process.argv[2]||'./dist/verification/verify-media-chain';
 const runDir=path.join(output,'run-'+new Date().toISOString().replace(/[:.]/g,'-'));
 const fixtureDir=path.join(runDir,'fixtures'),owned=path.join(runDir,'owned-project'),storeRoot=path.join(runDir,'asset-writer');
 const ffmpeg=path.join(repo,'aiyou/vendor/media-tools/darwin-arm64/bin/ffmpeg'),ffprobe=path.join(repo,'aiyou/vendor/media-tools/darwin-arm64/bin/ffprobe');

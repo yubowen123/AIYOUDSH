@@ -10,6 +10,7 @@
 		* declaration through `slots.inject()` instead of assuming order.
 		*/
 		const inject = [
+			...(aiyouWorkspaceV3 ? ["contextMenus", "uiSession", "uiSession.sessionStatus"] : []),
 			"slots",
 			"sessions",
 			"workspaces",
@@ -26,7 +27,7 @@
 		* framework's global hooks.
 		* @param ctx - client root context.
 		*/
-		function apply(ctx) {
+		function apply(ctx, config = {}) {
 			const sessions = ctx.get("sessions");
 			const workspaces = ctx.get("workspaces");
 			const viewHandle = createWorkspaceViewStore();
@@ -43,7 +44,7 @@
 					seq: ++toastSeq
 				});
 			};
-			const uiWorkspace = new UiWorkspaceService(ctx, ctx.remote.directoryPicker, workspaces, sessions, viewInstance.actions, notify);
+			const uiWorkspace = new UiWorkspaceService(ctx, ctx.remote.directoryPicker, workspaces, sessions, viewInstance.actions, notify, config?.recentViewLimit);
 			ctx.slots.provideRoot({
 				hooks: { workspaces: workspaces.list },
 				keyedHooks: { workspaceAccess: (workspaceId, action) => action === void 0 ? void 0 : ctx.remoteAccess.source("workspace", workspaceId, action) }

@@ -229,6 +229,37 @@ function ownership(rows) {
   const rowHashes = parsePatch(YAML.stringify(rows, { lineWidth: 0 })).contents.items.map(row => hash(JSON.stringify(nodeIdentity(row))));
   return { schemaVersion: 1, hash: hash(JSON.stringify(rowHashes)), rowHashes };
 }
+// Copy the native 0.3 workspace preference into its replacement, without
+// rewriting the user's original row or treating zero as an absent preference.
+function workspaceViewLimit(doc) {
+  const row = doc.contents.items.findLast(item => YAML.isMap(item)
+    && scalar(item.get('id', true)) === 'ui-workspace' && item.has('config')
+    && (!item.has('name') || scalar(item.get('name', true)) === '@deepseek-ai/dsh-client-ui-workspace'));
+  const config = row?.get('config', true);
+  const limit = YAML.isMap(config) ? config.get('recentViewLimit', true) : undefined;
+  if (YAML.isScalar(limit) && !limit.tag && Number.isSafeInteger(limit.value) && limit.value >= 0) return limit.value;
+}
+function generatedPatches(manifest, legacy, limit) {
+  const insertion = structuredClone(manifest.patches.at(-1));
+  if (manifest.workspaceRecentViews === true && Number.isSafeInteger(limit) && limit >= 0) {
+    const row = insertion.insert?.find(item => item.id === 'aiyou-native-workspace');
+    if (row) row.config = { ...row.config, recentViewLimit: limit };
+  }
+  return [...manifest.patches.slice(0, -1), ...legacy.map(id => ({ id, disabled: true })), insertion];
+}
+// Native settings append a separate config override after our insertion. On
+// upgrade/removal translate only the known, pure 0.3 shape back to its native
+// owner. Unknown tags, other keys or duplicate claims remain conflicts.
+function liveViewOverride(row) {
+  if (!YAML.isMap(row) || row.items.length !== 3 || row.tag || row.anchor) return false;
+  const id = row.get('id', true), name = row.get('name', true), config = row.get('config', true);
+  if (scalar(id) !== 'aiyou-native-workspace' || scalar(name) !== '@local/aiyou-native-workspace'
+      || !YAML.isMap(config) || config.items.length !== 1) return false;
+  const value = config.get('recentViewLimit', true);
+  if (!Number.isSafeInteger(scalar(value)) || value.value < 0) return false;
+  return [...row.items, ...config.items].every(pair => YAML.isScalar(pair.key) && !pair.key.tag
+    && !pair.key.anchor && !pair.value.tag && !pair.value.anchor);
+}
 async function ownedPatchBase(original, block, state) {
   if (!state) throw fail('PATCH_CONFLICT', 'The managed patch has no matching receipt; user configuration was preserved');
   if (hash(block.text) === state.patch.managedHash) return block.base;
@@ -245,7 +276,7 @@ async function ownedPatchBase(original, block, state) {
   if (doc.contents.flow) throw fail('PATCH_CONFLICT', 'Managed flow-list edits cannot be separated safely');
   const ids = new Set(doc.contents.items.filter(YAML.isMap).map(row => scalar(row.get('id', true))));
   const legacy = (manifest.legacyPluginIds ?? []).filter(id => ids.has(id));
-  const expected = [...manifest.patches.slice(0, -1), ...legacy.map(id => ({ id, disabled: true })), manifest.patches.at(-1)];
+  const expected = generatedPatches(manifest, legacy, state.patch.workspaceViewLimit);
   const generated = `${BEGIN}\n${YAML.stringify(expected, { lineWidth: 0 })}${END}\n`;
   if (hash(generated) !== state.patch.managedHash) throw fail('PATCH_CONFLICT', 'The prior owned patch cannot be verified against its receipt');
   const owned = ownership(expected);
@@ -263,8 +294,19 @@ async function ownedPatchBase(original, block, state) {
     if (ownedIds.has(scalar(row.get('id', true))) || ownedNames.has(scalar(row.get('name', true)))) return true;
     return ['insert', 'config'].some(key => { const nested = row.get(key, true); return YAML.isSeq(nested) && nested.items.some(touchesOwned); });
   }
-  if (doc.contents.items.some((row, index) => !selected.includes(index) && touchesOwned(row))) throw fail('PATCH_CONFLICT', 'An additional row claims an owned plugin identity');
+  let override;
+  for (const [index, row] of doc.contents.items.entries()) {
+    if (selected.includes(index) || !touchesOwned(row)) continue;
+    if (!override && manifest.workspaceRecentViews === true && index > selected.at(-1) && liveViewOverride(row)) override = row;
+    else throw fail('PATCH_CONFLICT', 'An additional row claims an owned plugin identity');
+  }
   let preserved = content;
+  if (override) {
+    const edits = [['id', 'ui-workspace'], ['name', '@deepseek-ai/dsh-client-ui-workspace']]
+      .map(([key, value]) => ({ range: override.get(key, true).range, value }))
+      .sort((a, b) => b.range[0] - a.range[0]);
+    for (const { range: [start, end], value } of edits) preserved = preserved.slice(0, start) + JSON.stringify(value) + preserved.slice(end);
+  }
   for (const index of [...selected].sort((a, b) => b - a)) {
     const row = doc.contents.items[index], start = content.lastIndexOf('\n', row.range[0] - 1) + 1, end = row.range[2];
     if (!/^-[ \t]/.test(content.slice(start, row.range[0])) || end > content.length) throw fail('PATCH_CONFLICT', 'Owned patch row boundaries cannot be separated safely');
@@ -289,7 +331,8 @@ async function patchPlan(raw, state, manifest) {
   }
   const doc = parsePatch(base);
   const legacy = (manifest.legacyPluginIds ?? []).filter(id => definedIds(doc).has(id));
-  const patches = [...manifest.patches.slice(0, -1), ...legacy.map(id => ({ id, disabled: true })), manifest.patches.at(-1)];
+  const limit = manifest.workspaceRecentViews === true ? workspaceViewLimit(doc) : undefined;
+  const patches = generatedPatches(manifest, legacy, limit);
   // Preserve every original byte for block-style lists. Flow lists are converted
   // through the YAML AST; custom tags remain inert tagged scalar nodes.
   if (!doc.contents.items.length && doc.contents.range) {
@@ -302,7 +345,7 @@ async function patchPlan(raw, state, manifest) {
   const generated = `${BEGIN}\n${YAML.stringify(patches, { lineWidth: 0 })}${END}\n`;
   const after = `${base}${base && !base.endsWith('\n') ? '\n' : ''}${generated}${ending}`;
   parsePatch(after);
-  return { after: Buffer.from(after), managedHash: hash(generated), owned: ownership(patches), restore, restoreExisted, legacyDisabled: legacy };
+  return { after: Buffer.from(after), managedHash: hash(generated), owned: ownership(patches), workspaceViewLimit: limit, restore, restoreExisted, legacyDisabled: legacy };
 }
 async function linkState(file) {
   const info = await metadata(file);
@@ -462,7 +505,7 @@ export async function install(options = {}) {
     const receipt = {
       schemaVersion: 1, status: 'installed', transaction, version: runtime.manifest.version,
       profile: p.profile, runtimePath, runtimeDigest: runtime.digest, application,
-      patch: { file: patchFile, afterHash: hash(patch.after), managedHash: patch.managedHash, owned: patch.owned, restoreExisted: patch.restoreExisted, restoreHash: hash(restore), restoreBackup, rawBackup, mode: patchInfo?.mode & 0o777 || 0o600 },
+      patch: { file: patchFile, afterHash: hash(patch.after), managedHash: patch.managedHash, owned: patch.owned, workspaceViewLimit: patch.workspaceViewLimit, restoreExisted: patch.restoreExisted, restoreHash: hash(restore), restoreBackup, rawBackup, mode: patchInfo?.mode & 0o777 || 0o600 },
       links: links.map(({ current, profile, platform, ...row }) => row),
     };
     await writeFile(join(backup, 'transaction.json'), `${JSON.stringify(receipt, null, 2)}\n`, { mode: 0o600, flag: 'wx' });

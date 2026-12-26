@@ -11,6 +11,7 @@
 			}
 		};
 		/** Implements Workspace archive and directory UI operations. */
+		const aiyouWorkspaceV3 = typeof AiyouRecentViews === "function";
 		var UiWorkspaceService = class extends _deepseek_ai_cordis.Service {
 			directoryPicker;
 			workspaces;
@@ -30,21 +31,24 @@
 			* @param view - the browser's viewing-store write set (one instance shared with its registration).
 			* @param notify - show one notice through the Workspace notice channel.
 			*/
-			constructor(ctx, directoryPicker, workspaces, sessions, view, notify) {
+			constructor(ctx, directoryPicker, workspaces, sessions, view, notify, recentViewLimit) {
 				super(ctx, "uiWorkspace");
 				this.directoryPicker = directoryPicker;
 				this.workspaces = workspaces;
 				this.sessions = sessions;
 				this.view = view;
 				this.notify = notify;
+				if (aiyouWorkspaceV3) this.recentViews = new AiyouRecentViews(sessions, workspaces, ctx.uiSession.sessionStatus, recentViewLimit);
 				ctx.effect(() => {
 					const stop = this.watchNavigation();
+					const stopRecent = this.recentViews?.start();
 					return () => {
 						stop();
 						this.lifetime.abort();
 						const reference = this.mainReference;
 						this.mainReference = void 0;
 						reference?.release();
+						stopRecent?.();
 					};
 				}, "ui-workspace: Workspace navigation policy");
 			}
@@ -146,14 +150,24 @@
 				return this.sessions.fork({
 					sessionId,
 					increaseTitle: true,
-					...onCreated === void 0 ? {} : { onCreated },
+					...!aiyouWorkspaceV3 ? (onCreated === void 0 ? {} : { onCreated }) : {
+						onCreated: (childId) => {
+							onCreated?.(childId);
+							const { items, phase, pinnedSessionIds, archivedSessionIds } = this.workspaces.list.getSnapshot();
+							if (!this.lifetime.signal.aborted && phase === "ready")
+								this.view.placeForkOrder(childId, sessionId, pinOrderAccounts(items, sessionId),
+									pinOrderSource(items, this.sessions.list.getSnapshot(), { pinnedSessionIds, archivedSessionIds }));
+						},
+						...(options?.atSeq === void 0 ? {} : { atSeq: options.atSeq })
+					},
 					...options?.allowMigration === void 0 ? {} : { allowMigration: options.allowMigration }
 				});
 			}
 			startSession(workspaceId, options) {
 				const { agentPreset, ...draft } = options ?? {};
 				const draftOptions = options === void 0 ? void 0 : draft;
-				const initializeDraft = draftOptions !== void 0 && (draftOptions.prompt !== void 0 || draftOptions.clearPreviousDraft === true);
+				const initializeDraft = draftOptions !== void 0 && (draftOptions.prompt !== void 0 || (aiyouWorkspaceV3 && draftOptions.whenDraftExists != null
+					? draftOptions.whenDraftExists === "replace" : draftOptions.clearPreviousDraft === true));
 				const workspace = this.workspaces.list.getSnapshot();
 				const sessions = this.sessions.list.getSnapshot();
 				const current = this.mainReference?.sessionId;
@@ -171,7 +185,7 @@
 					this.clearMain();
 					return;
 				}
-				(draftOptions === void 0 ? this.openWorkspaceSession(target, void 0, void 0) : this.openWorkspace(target, initializeDraft ? (id) => {
+				(!aiyouWorkspaceV3 && draftOptions === void 0 ? this.openWorkspaceSession(target, void 0, void 0) : this.openWorkspace(target, initializeDraft ? (id) => {
 					const binding = this.sessions.binding(id);
 					if (binding === void 0) this.draftPreparationFailed();
 					this.prepareDraft(binding, draftOptions);
@@ -198,6 +212,14 @@
 			}
 			async unarchiveSession(sessionId) {
 				await this.workspaces.unarchiveSession(sessionId);
+			}
+			async archiveAllSessions(workspaceId) {
+				const archived = await this.workspaces.archiveAllSessions(workspaceId);
+				if (archived.includes(this.mainReference?.sessionId)) this.clearMain();
+				return archived;
+			}
+			whenAccess(workspaceId, action, callback) {
+				return this.ctx.get("remoteAccess").whenResourceAccess("workspace", workspaceId, action, callback);
 			}
 			async pinSession(sessionId) {
 				await this.workspaces.pinSession(sessionId);
@@ -230,7 +252,7 @@
 				const reconcile = () => {
 					if (this.lifetime.signal.aborted) return;
 					if (this.clearArchivedCurrent()) return;
-					if (initial !== "waiting") return;
+					if (initial !== "waiting" || this.restorationNavigation?.aborted) return;
 					const workspace = this.workspaces.list.getSnapshot();
 					const sessions = this.sessions.list.getSnapshot();
 					if (workspace.phase !== "ready" || sessions.phase !== "ready") return;
@@ -269,6 +291,7 @@
 					return;
 				}
 				const navigation = AbortSignal.any([this.ctx.layout.beginNavigation(), this.lifetime.signal]);
+				if (aiyouWorkspaceV3) this.restorationNavigation = navigation;
 				let sessionId;
 				if (summary !== void 0 && workspace !== void 0 && summary.cwd === workspace.path && !workspaces.archivedSessionIds.includes(summary.id)) sessionId = await this.restoreBlank(workspace.workspaceId, summary.id);
 				let target = workspace?.workspaceId ?? recentWorkspace(workspaces.items, sessions.byId);
@@ -299,6 +322,7 @@
 				const previous = this.mainReference;
 				this.mainReference = void 0;
 				this.selection.set({});
+				this.recentViews?.show(undefined);
 				previous?.release();
 				this.ctx.layout.selectPanel(null);
 			}
@@ -323,6 +347,7 @@
 				}
 				const previous = this.mainReference;
 				this.mainReference = reference;
+				this.recentViews?.show(reference.sessionId);
 				previous?.release();
 				if (panel === "reveal") this.ctx.layout.selectPanel(null);
 			}

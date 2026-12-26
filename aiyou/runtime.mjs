@@ -43,7 +43,10 @@ export function route(ctx,path,handler,kind='exact') {
   }}),'aiyou:'+path));
 }
 export function requirePost(req) { if(req.method!=='POST') fail('此操作需要 POST',405); }
-/** Use the installed application's signed-cookie and Host/Origin fence for every feature route. */
+/** Keep Host/Origin and credential verification in the native server.
+ * Harness 0.3 authorizes before dispatch and provides the admitted Peer as
+ * argument three. Local plugin features are only available to a live owner.
+ * Older versions expose the same checks through requestRejection instead. */
 export function guardContext(ctx) {
   return new Proxy(ctx,{get(target,key){
     if(key==='inject') return (services,callback,...rest)=>target.inject([...new Set([...services,'connection'])],scoped=>callback(guardContext(scoped)),...rest);
@@ -51,11 +54,15 @@ export function guardContext(ctx) {
       const server=Reflect.get(target,key,target);
       return new Proxy(server,{get(service,property){
         if(property!=='register') {const value=Reflect.get(service,property,service);return typeof value==='function'?value.bind(service):value;}
-        return definition=>service.register({...definition,handler:async(req,res)=>{
+        return definition=>service.register({...definition,auth:'required',handler:async(req,res,peer)=>{
           const connection=typeof target.get==='function'?target.get('connection'):target.connection;
-          if(typeof connection?.requestRejection!=='function'){json(res,503,{error:'宿主认证服务未就绪'});return;}
-          const rejection=connection.requestRejection(req);
-          if(rejection!==undefined){json(res,rejection,{error:rejection===401?'请先登录当前应用':'请求来源不受信任'});return;}
+          if(typeof connection?.requestRejection==='function'){
+            const rejection=connection.requestRejection(req);
+            if(rejection!==undefined){json(res,rejection,{error:rejection===401?'请先登录当前应用':'请求来源不受信任'});return;}
+          }else if(typeof connection?.admit==='function'){
+            if(!peer || peer.signal?.aborted){json(res,401,{error:'请先登录当前应用'});return;}
+            if(peer.principal?.kind!=='owner'){json(res,403,{error:'仅限当前桌面所有者使用'});return;}
+          }else{json(res,503,{error:'宿主认证服务未就绪'});return;}
           if(!['GET','HEAD','OPTIONS'].includes(req.method)&&!(/^(?:application\/json|multipart\/form-data|application\/octet-stream)(?:;|$)/iu.test(String(req.headers['content-type']||'')))){json(res,415,{error:'写操作仅接受 application/json'});return;}
           await definition.handler(req,res);
         }});

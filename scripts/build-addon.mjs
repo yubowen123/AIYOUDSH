@@ -13,6 +13,8 @@ for (let i=0;i<args.length;i++) {
 }
 const platform = options.platform || process.platform + '-' + process.arch;
 const baseline = await platformBaseline(root, platform, { appVersion: options['upstream-version'] });
+// Only the pinned 0.3 host has both the live status service and recentViews retainer.
+const workspaceV3 = baseline.cordisVersion === '4.2.1';
 const out = options.out ? resolve(options.out) : join(root, 'dist', 'addon', 'runtime');
 const outputRelative = relative(root, out);
 if (!outputRelative || (!outputRelative.startsWith('..') && !isAbsolute(outputRelative) && outputRelative.split(sep)[0] !== 'dist')) throw new Error('Build output inside the source repository must be under dist');
@@ -33,7 +35,15 @@ for (const [original, local, id] of replacements) {
   await cp(source, target, { recursive: true, filter: path => !normalized(path).includes('/src-recovered') && !normalized(path).includes('/src/') && !normalized(path).includes('/test/') && !normalized(path).endsWith('/reconstruction.json') && !path.endsWith('.test.mjs') });
   const manifest = JSON.parse(await readFile(join(source, 'reconstruction.json'), 'utf8'));
   for (const entry of manifest.entries) {
-    let data = Buffer.concat(await Promise.all(entry.parts.map(part => readFile(join(source, part.file)))));
+    const parts = await Promise.all(entry.parts.map(part => readFile(join(source, part.file))));
+    if (workspaceV3 && original === 'dsh-client-ui-workspace') {
+      if (entry.output === 'lib/index.js') parts.unshift(await readFile(join(source, 'src/aiyou-workspace-settings.js')));
+      if (entry.output === 'lib/client.js') {
+        if (entry.parts[0].region !== 'prelude') throw new Error('The workspace factory prelude has moved');
+        parts.splice(1, 0, await readFile(join(source, 'src/aiyou-recent-views.js')));
+      }
+    }
+    let data = Buffer.concat(parts);
     if (entry.output === 'lib/client.js') {
       let text = data.toString('utf8');
       if (original === 'dsh-client-ui-sidebar') {
@@ -53,7 +63,17 @@ for (const [original, local, id] of replacements) {
   const metadata = JSON.parse(await readFile(join(target, 'package.json'), 'utf8'));
   metadata.name = `@local/${local}`;
   metadata.version = version;
-  metadata.peerDependencies = { ...metadata.peerDependencies, '@deepseek-ai/cordis': '4.0.5 || 4.1.0' };
+  metadata.peerDependencies = { ...metadata.peerDependencies, '@deepseek-ai/cordis': baseline.cordisVersion ?? '4.0.5 || 4.1.0' };
+  if (workspaceV3 && original === 'dsh-client-ui-workspace') {
+    metadata.dsh.client.inject.push('@deepseek-ai/dsh-client-ui-session-status', '@deepseek-ai/dsh-client-ui-context-menu');
+    // Profile modules resolve independently of the app. Ship the pinned schema
+    // implementation and its dependency tree, including their license files.
+    for (const dep of ['@deepseek-ai/schemastery', '@deepseek-ai/cosmokit', '@standard-schema/spec']) {
+      const directory = join(root, 'test', 'runtime', 'node_modules', dep);
+      if (dep === '@deepseek-ai/schemastery') metadata.dependencies[dep] = JSON.parse(await readFile(join(directory, 'package.json'), 'utf8')).version;
+      await cp(directory, join(target, 'node_modules', dep), { recursive: true });
+    }
+  }
   metadata.private = true;
   metadata.aiyouOriginalPackage = `@deepseek-ai/${original}`;
   metadata.aiyouOriginalBuild = '332895e0f7c9d4dbfb29729f5eb367fa263ff986';
@@ -104,6 +124,7 @@ const manifest = {
   schemaVersion: 1, name: 'AIYOUDSH', version,
   upstream: { platform, appVersion: baseline.appVersion, buildCommit: baseline.buildCommit, appAsarSha256: baseline.appAsarSha256, compatibility: baseline.compatibility },
   ...(selectorMapping ? { selectorMapping } : {}),
+  ...(workspaceV3 ? { workspaceRecentViews: true } : {}),
   modules, patches, legacyPluginIds: legacy.map(name => `aiyoucodex-${name}`),
   features: features ?? null,
   source: 'Modified modules recovered from the current installed official application; native services retained.'

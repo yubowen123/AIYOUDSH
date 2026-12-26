@@ -75,6 +75,19 @@
 							return [key, selected.has(key) ? [sessionId, ...order.filter((id) => id !== sessionId)] : order];
 						}));
 					},
+					placeForkOrder: (d, child, parent, keys, source) => {
+						if (d.orderBy !== "manual") return;
+						for (const key of keys) {
+							const saved = d.sessionOrderByAccount[key];
+							const members = source.members[key];
+							if (!members || saved?.includes(child)) continue;
+							const ordered = reconcileManualOrder(members, saved, source.summaries, source.rowState).filter(id => id !== child);
+							const index = ordered.indexOf(parent);
+							if (index < 0) continue;
+							ordered.splice(index, 0, child);
+							d.sessionOrderByAccount[key] = ordered;
+						}
+					},
 					setArchivedFilter: (d, filter) => {
 						d.archivedFilter = filter;
 					}

@@ -624,3 +624,34 @@ test('scalar and malformed YAML patches remain rejected instead of being treated
   }
   await assert.rejects(access(join(options.dshHome, 'backups/aiyou-enhancer')));
 }));
+
+test('0.3 workspace keeps zero, migrates an edited recent limit, and restores it to native ownership', async () => fixture(async ({ options, manifest }) => {
+  manifest.workspaceRecentViews = true;
+  await writeFile(join(options.runtime, 'manifest.json'), JSON.stringify(manifest));
+  const file = join(options.profile, 'cordis.patch.yml');
+  const limit = doc => doc.toJS().flatMap(row => row.insert ?? []).find(row => row.id === 'aiyou-native-workspace').config.recentViewLimit;
+  await install(options);
+  const doc = YAML.parseDocument(await readFile(file, 'utf8'));
+  assert.equal(limit(doc), 0);
+  doc.add({ id: 'aiyou-native-workspace', name: '@local/aiyou-native-workspace', config: { recentViewLimit: 4 } });
+  await writeFile(file, doc.toString({ lineWidth: 0 }));
+  assert.equal((await status(options)).installed, true);
+  await install(options);
+  assert.equal(limit(YAML.parseDocument(await readFile(file, 'utf8'))), 4);
+  assert.equal((await uninstall(options)).installed, false);
+  const rows = YAML.parse(await readFile(file, 'utf8'));
+  assert.equal(rows.at(-1).id, 'ui-workspace');
+  assert.equal(rows.at(-1).config.recentViewLimit, 4);
+  assert.ok(rows.every(row => row.id !== 'aiyou-native-workspace'));
+}, '- id: ui-workspace\n  config: { recentViewLimit: 0 }\n'));
+
+test('0.3 settings recovery rejects extra fields in a replacement override', async () => fixture(async ({ options, manifest }) => {
+  manifest.workspaceRecentViews = true;
+  await writeFile(join(options.runtime, 'manifest.json'), JSON.stringify(manifest));
+  await install(options);
+  const file = join(options.profile, 'cordis.patch.yml');
+  const doc = YAML.parseDocument(await readFile(file, 'utf8'));
+  doc.add({ id: 'aiyou-native-workspace', name: '@local/aiyou-native-workspace', config: { recentViewLimit: 4, unexpected: true } });
+  await writeFile(file, doc.toString({ lineWidth: 0 }));
+  await assert.rejects(install(options), { code: 'PATCH_CONFLICT' });
+}));

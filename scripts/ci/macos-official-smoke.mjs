@@ -198,6 +198,17 @@ async function hostPayload(config) {
     assert.equal(typeof ctx.llm.registerAdapter, 'function');
     checks.push({ check: 'real-official-cordis-webserver-credentials-connection-and-llm-services', ok: true, modelRequests: 0 });
     const { SessionProjectionRegistry } = await official('dsh-session-projection');
+    // Harness 0.3 moved projection cells to the sessionData registry. Exercise
+    // its actual in-memory log and read-only view without using a user Session.
+    const header = { id: 'isolated-smoke', version: 4, createdAt: 0, isSeeded: false };
+    let session;
+    if (SessionProjectionRegistry.inject?.includes('sessionData')) {
+      const { SessionDataService, ReadonlyArraySessionData } = await official('dsh-session-data');
+      const data = new SessionDataService(ctx);
+      session = new ReadonlyArraySessionData({ header, inheritedEventCount: 0, events: [] }, data);
+    } else {
+      session = { seq: 0, header, inheritedEventCount: 0, snapshotEvents: () => [], eventAt: () => undefined };
+    }
     const projections = new SessionProjectionRegistry(ctx);
     for (const module of manifest.modules) {
       const imported = await import(pathToFileURL(profileRequire.resolve(module.name)).href);
@@ -207,22 +218,45 @@ async function hostPayload(config) {
     const workspace = manifest.modules.find(module => module.replaces === 'ui-workspace');
     const core = manifest.modules.find(module => module.id === 'aiyou-enhancer-core');
     assert.ok(workspace && core, 'Required native workspace and core modules are absent.');
-    await ctx.plugin(loaded.find(module => module.id === workspace.id).imported).await();
-    const session = { seq: 0, header: { id: 'isolated-smoke', version: 4, createdAt: 0, isSeeded: false }, inheritedEventCount: 0, snapshotEvents: () => [], eventAt: () => undefined };
-    assert.equal(projections.snapshot(session).values.aiyouSidebar.turn, 0);
+    const installedWorkspace = loaded.find(module => module.id === workspace.id).imported;
+    const workspaceFiber = ctx.plugin(installedWorkspace);
+    await workspaceFiber.await();
+    if (manifest.upstream.appVersion === '0.3.0-rc.5') {
+      const { isVolatile } = await official('cosmokit');
+      const limit = workspaceFiber.effectiveConfig.recentViewLimit;
+      assert.ok(isVolatile(limit));
+      assert.equal(limit.get(), 10);
+      assert.equal(workspaceFiber.resolveConfig({ recentViewLimit: 0 }).recentViewLimit.get(), 0);
+      checks.push({ check: 'native-volatile-recent-session-limit', ok: true });
+    }
+    const snapshot = projections.getProjections ? projections.getProjections(session) : projections.snapshot(session);
+    assert.equal(snapshot.values.aiyouSidebar.turn, 0);
     await ctx.plugin(loaded.find(module => module.id === core.id).imported).await();
     checks.push({ check: 'installed-real-host-entry-imports-and-native-workspace-projection', ok: true, modules: loaded.length });
     const origin = ctx.webServer.getOrigin();
-    const removeIndex = ctx.webServer.register({ kind: 'exact', path: '/', handler(req, res) { if (!ctx.connection.authorizeIndex(req, res)) return; res.writeHead(200); res.end('isolated smoke'); } });
+    let cookie;
+    let removeIndex;
+    if (typeof ctx.connection.admit === 'function' && typeof ctx.connection.requestRejection !== 'function') {
+      // Only this short-lived test Host sees the random fixture credential.
+      // Use the official Desktop provider and its normal owner Peer.
+      const { randomBytes } = await import('node:crypto');
+      const fixtureSecret = randomBytes(32).toString('base64url');
+      await ctx.plugin(await official('dsh-host-authentication-desktop'), { readSecret: () => fixtureSecret }).await();
+      cookie = 'dsh-desktop-session=' + fixtureSecret;
+    } else {
+      removeIndex = ctx.webServer.register({ kind: 'exact', path: '/', handler(req, res) { if (!ctx.connection.authorizeIndex(req, res)) return; res.writeHead(200); res.end('isolated smoke'); } });
+    }
     try {
       const anonymous = await fetch(origin + '/aiyoucodex-dsh/status', { signal: AbortSignal.timeout(10_000) });
       assert.equal(anonymous.status, 401);
       await anonymous.arrayBuffer();
-      const auth = await fetch(ctx.connection.authenticatedUrl(origin + '/'), { redirect: 'manual', signal: AbortSignal.timeout(10_000) });
-      assert.equal(auth.status, 303);
-      const cookie = auth.headers.get('set-cookie')?.split(';')[0];
-      assert.ok(cookie);
-      await auth.arrayBuffer();
+      if (!cookie) {
+        const auth = await fetch(ctx.connection.authenticatedUrl(origin + '/'), { redirect: 'manual', signal: AbortSignal.timeout(10_000) });
+        assert.equal(auth.status, 303);
+        cookie = auth.headers.get('set-cookie')?.split(';')[0];
+        assert.ok(cookie);
+        await auth.arrayBuffer();
+      }
       const response = await fetch(origin + '/aiyoucodex-dsh/status', { headers: { cookie }, signal: AbortSignal.timeout(10_000) });
       assert.equal(response.status, 200);
       const status = await response.json();
@@ -231,7 +265,7 @@ async function hostPayload(config) {
       assert.equal(rejected.status, 403);
       await rejected.arrayBuffer();
       checks.push({ check: 'native-authenticated-addon-http-status-and-host-origin-fence', ok: true, unauthenticatedStatus: 401, authenticatedStatus: 200, untrustedOriginStatus: 403 });
-    } finally { removeIndex(); }
+    } finally { removeIndex?.(); }
     await official('dsh-session-query-sqlite');
     const { DatabaseSync } = await import('node:sqlite');
     const db = new DatabaseSync(join(config.dshHome, 'native-smoke.sqlite'));

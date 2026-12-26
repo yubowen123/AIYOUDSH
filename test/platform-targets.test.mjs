@@ -32,7 +32,7 @@ test('Intel Mac pins the real rc.1 archive independently of Apple Silicon rc.2',
 });
 test('current platform baselines track separate official release channels and preserve older exact targets',async()=>{
  const arm=await platformBaseline(root,'darwin-arm64'),intel=await platformBaseline(root,'darwin-x64'),win=await platformBaseline(root,'win32-x64');
- assert.equal(arm.appVersion,'0.2.2-rc.5');assert.equal(win.appVersion,arm.appVersion);assert.equal(win.buildCommit,arm.buildCommit);
+ assert.equal(arm.appVersion,'0.3.0-rc.5');assert.equal(win.appVersion,arm.appVersion);assert.equal(win.buildCommit,arm.buildCommit);
  assert.equal(intel.appVersion,'0.2.1-rc.4');assert.notEqual(intel.buildCommit,arm.buildCommit);
  for(const platform of ['darwin-arm64','darwin-x64','win32-x64']){
   const baseline=await platformBaseline(root,platform);
@@ -44,6 +44,35 @@ test('current platform baselines track separate official release channels and pr
   const bad=structuredClone(latest);const key=Object.keys(bad.mapping)[0];bad.mapping[key]='guessed_selector';
   assert.throws(()=>rewriteThemeSelectors(source,bad),/evidence mismatch/);
   await assert.rejects(platformBaseline(root,platform,{appVersion:'../../foreign'}),/Invalid/);
+ }
+});
+test('0.3.0 pins Cordis 4.2.1 and maps command status rows without mutating the 0.2.2 targets',async()=>{
+ const cases=[
+  ['darwin-arm64','AyP35W_root','d3f3f7c4c953d81be1fe860cae81a8092a3d44536a5d8c99e0616def30036cf9'],
+  ['win32-x64','bakhba_root','dcba596dba0a2658307a1565ff0bce2b01303d826e6b8fe52d977cff6eda4e96']
+ ];
+ for(const [platform,target,hash] of cases){
+  const current=await platformBaseline(root,platform);
+  const record=JSON.parse(await readFile(new URL('../platforms/builds/'+platform+'/0.3.0-rc.5.json',import.meta.url),'utf8'));
+  assert.deepEqual(current,record);
+  assert.equal(current.appAsarSha256,hash);
+  assert.equal(current.buildCommit,'2166715e06e8545311716ac63f070f8ee8edcb19');
+  assert.equal(current.cordisVersion,'4.2.1');
+  assert.ok(current.sourceUrl.includes('/stable/'));assert.equal(Buffer.from(current.archiveSha512,'base64').length,64);
+  const native=JSON.parse(await readFile(new URL('../'+current.selectorMapping,import.meta.url),'utf8'));
+  const group=native.modules.flatMap(mod=>mod.cssModules).find(css=>css.path.endsWith('/GenericCommandCard.module.css.mjs'));
+  assert.ok(group.targetPath.endsWith('/CommandStatusRow.module.css.mjs'));
+  assert.equal(native.mapping[group.exports.root.mac],target);
+  const compiled=rewriteThemeSelectors(source,native).source;
+  assert.ok(compiled.includes('.'+target));
+  assert.ok(!compiled.includes('.'+group.exports.root.mac));
+  const prior=await platformBaseline(root,platform,{appVersion:'0.2.2-rc.5'});
+  assert.notEqual(prior.appAsarSha256,hash);
+  assert.equal(prior.buildCommit,'3f85d888b1297107937d9bd5b853f7e733e179a4');
+  const priorMap=JSON.parse(await readFile(new URL('../'+prior.selectorMapping,import.meta.url),'utf8'));
+  assert.equal(priorMap.appVersion,prior.appVersion);
+  assert.notEqual(priorMap.mapping[group.exports.root.mac],target);
+  assert.equal(rewriteThemeSelectors(source,priorMap).references.length,30);
  }
 });
 test('Intel theme maps only proven native CSS exports and retains custom ARM-source UI classes',async()=>{

@@ -6,30 +6,30 @@
 
 **让官方 DeepSeek Harness 拥有更完整的工作台、主题和创作入口。**
 
-AIYOUDSH 是可安装、可卸载的 DeepSeek Harness 桌面增强包，提供竖向功能栏、项目与对话视图、主题和动态背景，以及画布、素材库与创作工具。**v0.8.8 优化项目切换和素材库加载**，置顶对话按最近活动排列，切换工作区时保持筛选范围。
+AIYOUDSH 是可安装、可卸载的 DeepSeek Harness 桌面增强包，提供竖向功能栏、项目与对话视图、主题和动态背景，以及画布、素材库与创作工具。**v0.8.9 支持新版 DeepSeek Harness 的工作区、会话和主题接口。**
 
-[下载 v0.8.8](https://github.com/yubowen123/AIYOUDSH/releases/tag/v0.8.8) · [安装与卸载](docs/installation.md) · [功能说明](docs/features.md) · [主题与动效](docs/themes.md) · [构建源码](docs/development.md) · [问题反馈](https://github.com/yubowen123/AIYOUDSH/issues)
+[下载 v0.8.9](https://github.com/yubowen123/AIYOUDSH/releases/tag/v0.8.9) · [安装与卸载](docs/installation.md) · [功能说明](docs/features.md) · [主题与动效](docs/themes.md) · [构建源码](docs/development.md) · [问题反馈](https://github.com/yubowen123/AIYOUDSH/issues)
 
 ![AIYOUDSH 工作台：左侧功能栏与对话列表、中间聊天和主题背景；macOS 实机](docs/screenshots/overview.jpg)
 
-查看 [v0.8.8 更新说明](docs/releases/v0.8.8.md)、[v0.8.7 官方版本兼容说明](docs/releases/v0.8.7.md)和[完整更新记录](CHANGELOG.md)。
+查看 [v0.8.9 更新说明](docs/releases/v0.8.9.md)、[历史兼容说明](docs/releases/v0.8.7.md)和[完整更新记录](CHANGELOG.md)。
 
 ## 下载与兼容
 
 **支持的官方版本**
 
-Windows x64 与 Mac Apple Silicon 使用官方 `0.2.2-rc.5`，Intel Mac 使用官方 `0.2.1-rc.4`。
+Windows x64 与 Mac Apple Silicon 使用官方 `0.3.0-rc.5`，Intel Mac 使用官方 `0.2.1-rc.4`。
 
 | 平台 | 安装包 | 条件 |
 | --- | --- | --- |
-| Windows 10 / 11 x64 | [AIYOUDSH-v0.8.8-windows-x64.zip](https://github.com/yubowen123/AIYOUDSH/releases/download/v0.8.8/AIYOUDSH-v0.8.8-windows-x64.zip) | 官方 `0.2.2-rc.5`，.NET Framework 4.8；原生安装器与隔离事务验证 |
-| macOS Apple Silicon arm64 | [AIYOUDSH-v0.8.8-macos-arm64.zip](https://github.com/yubowen123/AIYOUDSH/releases/download/v0.8.8/AIYOUDSH-v0.8.8-macos-arm64.zip) | 官方 `0.2.2-rc.5`；原生 AppKit 安装器；既有 ARM FFmpeg 8.1 声明 macOS 26+ |
-| macOS Intel x64 | [AIYOUDSH-v0.8.8-macos-x64.zip](https://github.com/yubowen123/AIYOUDSH/releases/download/v0.8.8/AIYOUDSH-v0.8.8-macos-x64.zip) | macOS 13+，官方 `0.2.1-rc.4`；独立 x64 安装器与媒体工具 |
-| 可构建源码 | [AIYOUDSH-v0.8.8-source.zip](https://github.com/yubowen123/AIYOUDSH/releases/download/v0.8.8/AIYOUDSH-v0.8.8-source.zip) | Node.js 24 或更新版本；按平台构建 |
+| Windows 10 / 11 x64 | [AIYOUDSH-v0.8.9-windows-x64.zip](https://github.com/yubowen123/AIYOUDSH/releases/download/v0.8.9/AIYOUDSH-v0.8.9-windows-x64.zip) | 官方 `0.3.0-rc.5`，.NET Framework 4.8；原生安装器与隔离事务验证 |
+| macOS Apple Silicon arm64 | [AIYOUDSH-v0.8.9-macos-arm64.zip](https://github.com/yubowen123/AIYOUDSH/releases/download/v0.8.9/AIYOUDSH-v0.8.9-macos-arm64.zip) | 官方 `0.3.0-rc.5`；原生 AppKit 安装器；既有 ARM FFmpeg 8.1 声明 macOS 26+ |
+| macOS Intel x64 | [AIYOUDSH-v0.8.9-macos-x64.zip](https://github.com/yubowen123/AIYOUDSH/releases/download/v0.8.9/AIYOUDSH-v0.8.9-macos-x64.zip) | macOS 13+，官方 `0.2.1-rc.4`；独立 x64 安装器与媒体工具 |
+| 可构建源码 | [AIYOUDSH-v0.8.9-source.zip](https://github.com/yubowen123/AIYOUDSH/releases/download/v0.8.9/AIYOUDSH-v0.8.9-source.zip) | Node.js 24 或更新版本；按平台构建 |
 
-[SHA-256 校验文件](https://github.com/yubowen123/AIYOUDSH/releases/download/v0.8.8/AIYOUDSH-v0.8.8-SHA256SUMS.txt) · [历史 v0.8.7](https://github.com/yubowen123/AIYOUDSH/releases/tag/v0.8.7)
+[SHA-256 校验文件](https://github.com/yubowen123/AIYOUDSH/releases/download/v0.8.9/AIYOUDSH-v0.8.9-SHA256SUMS.txt) · [历史 v0.8.8](https://github.com/yubowen123/AIYOUDSH/releases/tag/v0.8.8)
 
-三端分别校验官方版本、构建提交、应用归档与组件哈希，不匹配时停止安装。官方不同架构的更新进度不同，不能混用安装包；Windows ARM 不在支持范围。旧官方版本保留[显式源码构建方式](docs/releases/v0.8.7.md)，不要对旧包关闭校验。
+三端分别校验官方版本、构建提交、应用归档与组件哈希，不匹配时停止安装。官方不同架构的更新进度不同，不能混用安装包；Windows ARM 不在支持范围。旧版可用[指定版本构建](docs/releases/v0.8.9.md)，不要对旧包关闭校验。
 
 ## 工作台与功能
 

@@ -3,14 +3,14 @@
   "platform": "darwin-arm64",
   "os": "darwin",
   "arch": "arm64",
-  "appVersion": "0.2.2-rc.5",
-  "buildCommit": "3f85d888b1297107937d9bd5b853f7e733e179a4",
-  "appAsarSha256": "6f019878f523428f452957dbaad601c6468051df4093eda8af751ec65226f88e",
+  "appVersion": "0.3.0-rc.5",
+  "buildCommit": "2166715e06e8545311716ac63f070f8ee8edcb19",
+  "appAsarSha256": "d3f3f7c4c953d81be1fe860cae81a8092a3d44536a5d8c99e0616def30036cf9",
   "compatibility": [
     {
       "package": "@deepseek-ai/dsh-client-ui-sidebar",
       "file": "lib/client.js",
-      "sha256": "6bcc501b0bba2e0a3b1c5090ddec6038e5d82a236315ffdff11a2cbef017f81a"
+      "sha256": "c481d9d0e1e797f69d24d2fb5a5fdc763c0b5722827dc22d133155f138918033"
     },
     {
       "package": "@deepseek-ai/dsh-client-ui-sidebar",
@@ -20,39 +20,41 @@
     {
       "package": "@deepseek-ai/dsh-client-ui-workspace",
       "file": "lib/client.js",
-      "sha256": "fff4925f33f7db85fa0a28d51d59f5a970af02a9058d2fe11deee75a5d549af6"
+      "sha256": "b5c00064f5a96696260143fc978324aa9e8855e874fd8244adc0e853f6f8f5b3"
     },
     {
       "package": "@deepseek-ai/dsh-client-ui-workspace",
       "file": "lib/index.js",
-      "sha256": "e6cdc4b725585354102a5c4598c9d8c79d6abac62d7979c09919821716370438"
+      "sha256": "0726de941726bb12c4f59adadbe0256cb8346a523b5325b7f5987262db98a8ac"
     },
     {
       "package": "@deepseek-ai/dsh-client-ui-sidebar",
       "file": "package.json",
-      "sha256": "aa736e268661ba5f41395ccc3da675fd07807222abd33b76d0ed49ccdd93493e"
+      "sha256": "3968814408a3af3b8ce0a9d7fab3212472d1d749854d90dedc0485fc229014b4"
     },
     {
       "package": "@deepseek-ai/dsh-client-ui-workspace",
       "file": "package.json",
-      "sha256": "1977e425bda8a8e02b7f9386a7eff368fc68474dcd328c6e87054d0bb7f9bc04"
+      "sha256": "8668180c440655ad83974fdaf52b07cdd28b37035763c3042b88b2fa5b2c3b51"
     }
   ],
-  "sourceUrl": "https://download.deepseek.com/dsh-desk/bin/mac-arm64/deepseek-harness-0.2.2-rc.5-mac-arm64.zip",
+  "sourceUrl": "https://download.deepseek.com/dsh-desk/bin/mac-arm64/stable/deepseek-harness-0.3.0-rc.5-mac-arm64.zip",
   "layout": {
     "appAsar": "Contents/Resources/app.asar",
     "desktopProfile": "${DSH_HOME}/profiles/desktop",
     "dshHomeDefault": "~/.dsh"
   },
   "executable": "Contents/MacOS/DeepSeek Harness",
-  "archiveSha256": "c169975831897ee0925dbc23a661893511eff29bf645a7842ae1c2d2b5d5b8a0",
-  "archiveSha512": "28C1+oaRcSjOwWvzqjXA4Cpic7bvTs++wOu3moAfRQMLhTPZv40G3GQTir0wuyuPGh/PsQH0ykb/qJD4pnWMxA==",
-  "archiveSize": 362852032,
-  "selectorMapping": "platforms/builds/darwin-arm64/0.2.2-rc.5-selectors.json",
+  "archiveSha256": "b45bdc570c2b2296439cd28d8a8233367578cd61c285d6eb5f3c8b5eea58508a",
+  "archiveSha512": "TDHKJloGrzcI5F077Bzbcp1N50ZXA1s+DHUCzfb8DTtmIm2At5ORwKCeViov3fSEPI0h8eNE0UaldEowmaivkA==",
+  "archiveSize": 376698978,
+  "selectorMapping": "platforms/builds/darwin-arm64/0.3.0-rc.5-selectors.json",
   "signingTeamIdentifier": "NAN929V4UM",
   "embeddedRuntime": {
-    "electron": "44.7.0",
-    "node": "24.21.0",
+    "electron": "44.11.5",
+    "node": "24.22.3",
     "runAsNode": true
-  }
+  },
+  "cordisVersion": "4.2.1",
+  "updateFeedUrl": "https://download.deepseek.com/dsh-desk/feeds/mac-arm64/stable-mac.yml"
 }

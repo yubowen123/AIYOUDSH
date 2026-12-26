@@ -25,7 +25,7 @@ const aiyouSidebarProjection = {
 
 const inject = ['sessionProjections'];
 /** Register with the real projection registry so cache materialization and teardown stay native. */
-function apply(ctx) {
-  ctx.sessionProjections.register(aiyouSidebarProjection);
+async function apply(ctx) {
+  await ctx.sessionProjections.register(aiyouSidebarProjection);
 }
 export { apply, inject };

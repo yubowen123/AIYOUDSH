@@ -1,0 +1,154 @@
+{
+  "schemaVersion": 1,
+  "platform": "win32-x64",
+  "os": "win32",
+  "arch": "x64",
+  "appVersion": "0.3.0-rc.5",
+  "buildCommit": "2166715e06e8545311716ac63f070f8ee8edcb19",
+  "appAsarSha256": "dcba596dba0a2658307a1565ff0bce2b01303d826e6b8fe52d977cff6eda4e96",
+  "compatibility": [
+    {
+      "package": "@deepseek-ai/dsh-client-ui-sidebar",
+      "file": "package.json",
+      "sha256": "3968814408a3af3b8ce0a9d7fab3212472d1d749854d90dedc0485fc229014b4"
+    },
+    {
+      "package": "@deepseek-ai/dsh-client-ui-sidebar",
+      "file": "lib/client.js",
+      "sha256": "8828308da47be80a827c81fae82aba3aa480ade55f9112d656293f3bed2497dd"
+    },
+    {
+      "package": "@deepseek-ai/dsh-client-ui-sidebar",
+      "file": "lib/index.js",
+      "sha256": "be323c589cda4dbb7714df563ebb66f581a3d37ed2ab6859fed85fcebf970aea"
+    },
+    {
+      "package": "@deepseek-ai/dsh-client-ui-workspace",
+      "file": "package.json",
+      "sha256": "8668180c440655ad83974fdaf52b07cdd28b37035763c3042b88b2fa5b2c3b51"
+    },
+    {
+      "package": "@deepseek-ai/dsh-client-ui-workspace",
+      "file": "lib/client.js",
+      "sha256": "b8a77e44b833d2d5893201fdef8ffb3b210eb227032f72b946c3fd86eb466227"
+    },
+    {
+      "package": "@deepseek-ai/dsh-client-ui-workspace",
+      "file": "lib/index.js",
+      "sha256": "0726de941726bb12c4f59adadbe0256cb8346a523b5325b7f5987262db98a8ac"
+    }
+  ],
+  "sourceUrl": "https://download.deepseek.com/dsh-desk/bin/win-x64/stable/deepseek-harness-0.3.0-rc.5-win-x64.exe",
+  "discoveryUrl": "https://www.deepseek.com/en/harness/",
+  "updateFeedUrl": "https://download.deepseek.com/dsh-desk/feeds/win-x64/stable.yml",
+  "archiveSha256": "1120cc9f3b0f3e115605cce5405c8786edacf31c406aa578e9baac1e51c0b83e",
+  "archiveSize": 312752944,
+  "archiveSha512": "4yCg1u5eZXULCDoK/B628OdpjNvcCWxz1aKSPz2rjsPCGxCPwSFj8DII0vpZb49oniVvpO3u+Embvk47gbeiXA==",
+  "layout": {
+    "appAsar": "resources/app.asar",
+    "appAsarUnpacked": "resources/app.asar.unpacked",
+    "modules": "dsh/node_modules",
+    "desktopProfile": "${DSH_HOME}/profiles/desktop",
+    "dshHomeDefault": "${USERPROFILE}/.dsh"
+  },
+  "executable": "DeepSeek Harness.exe",
+  "embeddedRuntime": {
+    "electron": "44.11.5",
+    "node": "24.22.3",
+    "runAsNode": true,
+    "environment": {
+      "ELECTRON_RUN_AS_NODE": "1"
+    },
+    "verification": "Windows AMD64 PE strings and Electron fuse wire inspected read-only on macOS; Windows executable not run. Native Windows CI must verify the runtime by execution."
+  },
+  "selectorMapping": "platforms/builds/win32-x64/0.3.0-rc.5-selectors.json",
+  "compatibilityEvidence": {
+    "replacements": "Six hashes are from the official Windows ASAR. Sidebar and workspace package manifests and host entrypoints match the macOS arm64 release. Client bundles use platform-specific CSS.",
+    "clientNormalization": [
+      {
+        "package": "@deepseek-ai/dsh-client-ui-sidebar",
+        "file": "lib/client.js",
+        "sameAfterScopedClassNormalization": true,
+        "windowsScopedClassCount": 50,
+        "macScopedClassCount": 50,
+        "windowsNormalizedSha256": "d297e00edd60d13853cbe98b391d0c4dea15166f2f1bc2da50875ef9c5593c79",
+        "macNormalizedSha256": "d297e00edd60d13853cbe98b391d0c4dea15166f2f1bc2da50875ef9c5593c79",
+        "normalization": "CSS export values are replaced everywhere in the same bundle with @<module>_<export>. All other bytes are retained."
+      },
+      {
+        "package": "@deepseek-ai/dsh-client-ui-workspace",
+        "file": "lib/client.js",
+        "sameAfterScopedClassNormalization": true,
+        "windowsScopedClassCount": 91,
+        "macScopedClassCount": 91,
+        "windowsNormalizedSha256": "c22903c002a67a89cd643178489799af57934d633d743638dd41cc856c93b54c",
+        "macNormalizedSha256": "c22903c002a67a89cd643178489799af57934d633d743638dd41cc856c93b54c",
+        "normalization": "CSS export values are replaced everywhere in the same bundle with @<module>_<export>. All other bytes are retained."
+      }
+    ],
+    "nativeShell": "Untouched official chat, conversation, layout and sidebar-right modules use the versioned Windows selector map. Custom sidebar/workspace retain their bundled classes. MessageItem.bubble is migrated in the shared theme to [data-message-bubble].",
+    "sdk": [
+      {
+        "file": "dsh/node_modules/@deepseek-ai/dsh-client-ui-primitives/lib/client.js",
+        "windowsSha256": "79a7d771fc166c37a5a5c2b0af7943781982d621a6e0b2fbcfb53c4a23865f4b",
+        "macSha256": "19f7b21ad48e650719c2e3a892026b7f20ea4feaac289f3c472fc2b45282ff8e",
+        "size": 1653642,
+        "identicalToLatestMac": false,
+        "containsModuleLoader": true,
+        "containsPrimitivesSeed": true,
+        "containsStoreSeed": true,
+        "containsSlotsSeed": false
+      },
+      {
+        "file": "dsh/node_modules/@deepseek-ai/dsh-client-ui-slots/lib/client.js",
+        "windowsSha256": "efab6cca5a9fd7f66e4f60087b5bc59dc635f172a13a134449907afde78465a1",
+        "macSha256": "efab6cca5a9fd7f66e4f60087b5bc59dc635f172a13a134449907afde78465a1",
+        "size": 13359,
+        "identicalToLatestMac": true,
+        "containsModuleLoader": true,
+        "containsPrimitivesSeed": false,
+        "containsStoreSeed": false,
+        "containsSlotsSeed": true
+      },
+      {
+        "file": "dsh/node_modules/@deepseek-ai/dsh-web-frontend/dist/assets/index-DhwETCdw.js",
+        "windowsSha256": "fa5e7c3de1ce21db37cc95ab88214e12127ddd3f1a25dec898c1fa81a58df504",
+        "macSha256": "fa5e7c3de1ce21db37cc95ab88214e12127ddd3f1a25dec898c1fa81a58df504",
+        "size": 459556,
+        "identicalToLatestMac": true,
+        "containsModuleLoader": true,
+        "containsPrimitivesSeed": false,
+        "containsStoreSeed": true,
+        "containsSlotsSeed": false
+      }
+    ],
+    "desktopSmokeVerified": false
+  },
+  "officialArchive": {
+    "sourceUrl": "https://download.deepseek.com/dsh-desk/bin/win-x64/stable/deepseek-harness-0.3.0-rc.5-win-x64.exe",
+    "feedUrl": "https://download.deepseek.com/dsh-desk/feeds/win-x64/stable.yml",
+    "discoveryUrl": "https://www.deepseek.com/en/harness/",
+    "releaseDate": "2026-12-23T08:50:19.803Z",
+    "size": 312752944,
+    "sha256": "1120cc9f3b0f3e115605cce5405c8786edacf31c406aa578e9baac1e51c0b83e",
+    "sha512": "4yCg1u5eZXULCDoK/B628OdpjNvcCWxz1aKSPz2rjsPCGxCPwSFj8DII0vpZb49oniVvpO3u+Embvk47gbeiXA==",
+    "officialSha512Verified": true,
+    "retrievalDate": "2026-12-26",
+    "extraction": "7zz extracted NSIS $PLUGINSDIR/app-64.7z, then resources/app.asar and DeepSeek Harness.exe; downloaded executables were never run."
+  },
+  "executableEvidence": {
+    "sha256": "d7a480e68dd9577b48ffd57d6bf3989af00d7e9843f523caae09e7f375a5a0c1",
+    "size": 246534640,
+    "peMachine": "0x8664",
+    "architecture": "x64",
+    "installerPeMachine": "0x014c (NSIS x86 launcher)",
+    "fuseWire": {
+      "sentinelOffset": 199430888,
+      "version": 1,
+      "length": 9,
+      "runAsNodeByte": 49,
+      "runAsNodeEnabled": true
+    }
+  },
+  "cordisVersion": "4.2.1"
+}
